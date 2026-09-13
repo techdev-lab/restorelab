@@ -7,14 +7,13 @@ import (
 
 func TestBuild_OrderIsCorrect(t *testing.T) {
 	cmd := ResticCommand{
-		GlobalArgs: []string{"--repo", "/repo", "--password-file", "/pass"},
+		GlobalArgs: []string{"--no-lock"},
 		Subcommand: "restore",
 		Args:       []string{"latest:/backups", "--target", "/tmp/x"},
 	}
 	got := cmd.Build()
 	want := []string{
-		"--repo", "/repo",
-		"--password-file", "/pass",
+		"--no-lock",
 		"restore",
 		"latest:/backups",
 		"--target", "/tmp/x",
@@ -30,22 +29,33 @@ func TestBuild_OrderIsCorrect(t *testing.T) {
 }
 
 func TestNewBaseCommand_NoLock(t *testing.T) {
-	cmd := NewBaseCommand("/repo", "/pass", true)
+	cmd := NewBaseCommand(true)
 	if !contains(cmd.GlobalArgs, "--no-lock") {
 		t.Errorf("expected --no-lock in GlobalArgs, got %v", cmd.GlobalArgs)
 	}
 }
 
 func TestNewBaseCommand_NoLockDisabled(t *testing.T) {
-	cmd := NewBaseCommand("/repo", "/pass", false)
+	cmd := NewBaseCommand(false)
 	if contains(cmd.GlobalArgs, "--no-lock") {
 		t.Errorf("did not expect --no-lock in GlobalArgs, got %v", cmd.GlobalArgs)
 	}
 }
 
+func TestNewBaseCommand_NoRepoOrPasswordFlags(t *testing.T) {
+	// Regression test: we must never pass --repo or --password-file
+	// as flags because exec.Command does not expand shell variables.
+	cmd := NewBaseCommand(true)
+	for _, a := range cmd.GlobalArgs {
+		if a == "--repo" || a == "--password-file" {
+			t.Errorf("NewBaseCommand must not include %q", a)
+		}
+	}
+}
+
 func TestValidate_RejectsGlobalFlagInArgs(t *testing.T) {
 	cmd := ResticCommand{
-		GlobalArgs: []string{"--repo", "/repo"},
+		GlobalArgs: []string{"--no-lock"},
 		Subcommand: "restore",
 		Args:       []string{"latest:/backups", "--no-lock"},
 	}
@@ -55,7 +65,7 @@ func TestValidate_RejectsGlobalFlagInArgs(t *testing.T) {
 }
 
 func TestValidate_RejectsEmptySubcommand(t *testing.T) {
-	cmd := ResticCommand{GlobalArgs: []string{"--repo", "/repo"}}
+	cmd := ResticCommand{GlobalArgs: []string{"--no-lock"}}
 	if err := cmd.Validate(); err == nil {
 		t.Fatal("expected error for empty subcommand")
 	}
@@ -63,7 +73,7 @@ func TestValidate_RejectsEmptySubcommand(t *testing.T) {
 
 func TestString_RedactsPasswordValue(t *testing.T) {
 	cmd := ResticCommand{
-		GlobalArgs: []string{"--repo", "/repo", "--password-file", "/etc/restic.pass"},
+		GlobalArgs: []string{"--password-file", "/etc/restic.pass"},
 		Subcommand: "snapshots",
 	}
 	s := cmd.String()
@@ -73,32 +83,19 @@ func TestString_RedactsPasswordValue(t *testing.T) {
 	if !strings.Contains(s, "[REDACTED]") {
 		t.Errorf("expected [REDACTED] in String(): %s", s)
 	}
-	// Make sure the flag itself is still visible
 	if !strings.Contains(s, "--password-file") {
 		t.Errorf("expected --password-file flag in String(): %s", s)
 	}
 }
 
-func TestString_RedactsPasswordInBothPosition(t *testing.T) {
-	// The password file path could be the last argument
-	cmd := ResticCommand{
-		GlobalArgs: []string{"--repo", "/repo", "--password-file", "/secret/path"},
-		Subcommand: "version",
-	}
-	s := cmd.String()
-	if strings.Contains(s, "/secret/path") {
-		t.Errorf("password path leaked when last: %s", s)
-	}
-}
-
 func TestWithSubcommand(t *testing.T) {
-	base := NewBaseCommand("/repo", "/pass", true)
+	base := NewBaseCommand(true)
 	cmd := base.WithSubcommand("restore", "latest:/backups", "--target", "/tmp/x")
 	if cmd.Subcommand != "restore" {
 		t.Errorf("subcommand = %q, want restore", cmd.Subcommand)
 	}
-	if len(cmd.GlobalArgs) != 5 {
-		t.Errorf("global args count = %d, want 5", len(cmd.GlobalArgs))
+	if len(cmd.GlobalArgs) != 1 {
+		t.Errorf("global args count = %d, want 1", len(cmd.GlobalArgs))
 	}
 }
 

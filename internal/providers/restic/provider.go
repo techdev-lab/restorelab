@@ -120,11 +120,8 @@ func (p *Provider) Validate(ctx context.Context, source contract.Source) error {
 // conventions.
 func (p *Provider) baseCommand(source contract.Source) ResticCommand {
 	// Restic reads RESTIC_REPOSITORY and RESTIC_PASSWORD_FILE from
-	// env. We pass placeholder flags here so the command builder
-	// and String() can produce meaningful logs.
-	return NewBaseCommand(
-		"$RESTIC_REPOSITORY",
-		"$RESTIC_PASSWORD_FILE",
-		source.NoLock,
-	)
+	// environment variables. We do NOT pass them as flags because
+	// exec.Command does not expand shell variables, and even if we
+	// resolved them ourselves, they would appear in `ps aux`.
+	return NewBaseCommand(source.NoLock)
 }
