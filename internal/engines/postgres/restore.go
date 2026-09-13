@@ -24,7 +24,7 @@ const RestoreTimeout = 30 * time.Minute
 // On failure, container logs are included in the error so the
 // operator can see what happened without running docker commands
 // manually.
-func Restore(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string, opts contract.Test) error {
+func restore(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string, opts contract.Test) error {
 	if c == nil || c.ID == "" {
 		return fmt.Errorf("container handle is empty")
 	}
