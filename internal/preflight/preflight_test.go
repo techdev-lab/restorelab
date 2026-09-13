@@ -122,7 +122,7 @@ func TestCheckSecretFiles_PresentWithCorrectPerms(t *testing.T) {
 	}
 }
 
-func TestCheckSecretFiles_LoostPermissions(t *testing.T) {
+func TestCheckSecretFiles_LoosePermissions(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "password")
 	if err := os.WriteFile(path, []byte("secret"), 0o644); err != nil {
