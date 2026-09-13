@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RestoreLab Report - {{.RunID}}</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --fg: #e6edf3;
+    --muted: #8b949e;
+    --border: #30363d;
+    --pass: #3fb950;
+    --fail: #f85149;
+    --warn: #d29922;
+    --info: #58a6ff;
+    --card: #161b22;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 24px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.5;
+  }
+  .container { max-width: 960px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  h2 { margin: 24px 0 12px; font-size: 18px; color: var(--info); }
+  .subtitle { color: var(--muted); margin-bottom: 24px; font-size: 14px; }
+  .overall {
+    display: inline-block;
+    padding: 6px 16px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 24px;
+    letter-spacing: 0.5px;
+  }
+  .overall.pass { background: var(--pass); color: #0d1117; }
+  .overall.fail { background: var(--fail); color: #fff; }
+  .overall.warning { background: var(--warn); color: #0d1117; }
+  .overall.not_run, .overall.skipped { background: var(--muted); color: #0d1117; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  .meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .meta-item { font-size: 13px; }
+  .meta-item .label { color: var(--muted); display: block; margin-bottom: 2px; }
+  .meta-item .value { font-weight: 500; word-break: break-word; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td {
+    padding: 8px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.4px; }
+  tr:last-child td { border-bottom: none; }
+  .status { font-weight: 700; font-size: 12px; }
+  .status.pass { color: var(--pass); }
+  .status.fail { color: var(--fail); }
+  .status.warning { color: var(--warn); }
+  .status.not_run, .status.skipped { color: var(--muted); }
+  .error { color: var(--fail); font-size: 12px; font-family: ui-monospace, monospace; }
+  .empty { color: var(--muted); font-style: italic; padding: 12px 0; }
+  ul.scope { margin: 0; padding-left: 20px; font-size: 13px; }
+  ul.scope li { margin-bottom: 4px; }
+  .footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 32px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>RestoreLab Report</h1>
+  <p class="subtitle">
+    Recovery drill for <strong>{{.ContractName}}</strong>
+    · Run ID <code>{{.RunID}}</code>
+  </p>
+
+  <div class="overall {{statusClass .Overall}}">Overall: {{.Overall}}</div>
+
+  <div class="card">
+    <div class="meta">
+      <div class="meta-item">
+        <span class="label">Started</span>
+        <span class="value">{{formatTime .StartedAt}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Completed</span>
+        <span class="value">{{formatTime .CompletedAt}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Duration</span>
+        <span class="value">{{formatDuration .DurationMS}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Restic</span>
+        <span class="value">{{or .ResticVersion "unknown"}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">PostgreSQL</span>
+        <span class="value">{{or .PostgresVersion "unknown"}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Image digest</span>
+        <span class="value">{{or .ImageDigest "unknown"}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Artifact size</span>
+        <span class="value">{{if .ArtifactSize}}{{formatBytes .ArtifactSize}}{{else}}unknown{{end}}</span>
+      </div>
+      <div class="meta-item">
+        <span class="label">Cleanup</span>
+        <span class="value status {{statusClass .CleanupStatus}}">{{.CleanupStatus}}</span>
+      </div>
+    </div>
+  </div>
+
+  <h2>Stages</h2>
+  <div class="card">
+    {{if .Stages}}
+    <table>
+      <thead>
+        <tr>
+          <th>Stage</th>
+          <th>Status</th>
+          <th>Duration</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Stages}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="status {{statusClass .Status}}">{{.Status}}</td>
+          <td>{{formatDuration .DurationMS}}</td>
+          <td>
+            {{if .Error}}<span class="error">{{.Error}}</span>{{else}}{{.Message}}{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="empty">No stages recorded.</p>
+    {{end}}
+  </div>
+
+  <h2>Checks</h2>
+  <div class="card">
+    {{if .Checks}}
+    <table>
+      <thead>
+        <tr>
+          <th>Check</th>
+          <th>Status</th>
+          <th>Expected</th>
+          <th>Actual</th>
+          <th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Checks}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td class="status {{statusClass .Status}}">{{.Status}}</td>
+          <td>{{or .Expected "-"}}</td>
+          <td>{{or .Actual "-"}}</td>
+          <td>{{if .Error}}<span class="error">{{.Error}}</span>{{end}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <p class="empty">No checks recorded.</p>
+    {{end}}
+  </div>
+
+  <h2>Scope &amp; Limitations</h2>
+  <div class="card">
+    {{if .ScopeNotes}}
+    <ul class="scope">
+      {{range .ScopeNotes}}<li>{{.}}</li>{{end}}
+    </ul>
+    {{else}}
+    <p class="empty">No scope notes.</p>
+    {{end}}
+  </div>
+
+  <p class="footer">
+    Generated by RestoreLab · Schema version {{.Version}}
+  </p>
+</div>
+</body>
+</html>
