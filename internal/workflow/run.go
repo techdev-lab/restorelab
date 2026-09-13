@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/docker/docker/client"
@@ -104,6 +105,12 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	runID := generateRunID()
 	rep = report.New(runID, c.Name, contractPath)
 	rep.ScopeNotes = report.DefaultScopeNotes()
+
+	// Extract image digest from the contract's image reference
+	// for the report (the validator already requires @sha256:).
+	if idx := strings.Index(c.Test.Image, "@"); idx >= 0 {
+		rep.ImageDigest = c.Test.Image[idx+1:]
+	}
 
 	// Cleanup: temp dir + Docker resources. Runs on every exit path.
 	reg := sandbox.NewRegistry()
@@ -358,6 +365,15 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		Status:     report.StatusPass,
 		DurationMS: time.Since(start).Milliseconds(),
 	})
+
+	// Query server_version for the report (best effort; failure is
+	// non-fatal, the report just leaves the field empty).
+	if res, err := postgres.ExecInContainer(ctx, r.CLI, ctr.ID,
+		[]string{"psql", "-U", c.Test.Username, "-d", c.Test.Database,
+			"-tA", "-c", "SHOW server_version"},
+		10*time.Second); err == nil && res.ExitCode == 0 {
+		rep.PostgresVersion = strings.TrimSpace(res.Stdout)
+	}
 
 	// === Artifact path in container ===
 	if ctr.ArtifactPathInContainer == "" {

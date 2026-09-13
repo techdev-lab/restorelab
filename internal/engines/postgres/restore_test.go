@@ -22,6 +22,7 @@ func TestBuildInspectArgs(t *testing.T) {
 
 func TestBuildRestoreArgs_Order(t *testing.T) {
 	opts := contract.Test{
+		Username: "restore_test",
 		Database: "recovery_test",
 		RestoreOptions: []string{
 			"--clean",
@@ -34,6 +35,7 @@ func TestBuildRestoreArgs_Order(t *testing.T) {
 	got := buildRestoreArgs(opts, "/restorelab/artifact/postgres.dump")
 	want := []string{
 		"pg_restore",
+		"-U", "restore_test",
 		"--dbname=recovery_test",
 		"--clean",
 		"--if-exists",
@@ -52,10 +54,21 @@ func TestBuildRestoreArgs_Order(t *testing.T) {
 	}
 }
 
-func TestBuildRestoreArgs_NoOptions(t *testing.T) {
-	opts := contract.Test{Database: "recovery_test"}
+func TestBuildRestoreArgs_IncludesUsername(t *testing.T) {
+	// Regression test: pg_restore must receive -U <username> or it
+	// will default to the OS user (root) and fail with
+	// 'role "root" does not exist'.
+	opts := contract.Test{Username: "alice", Database: "db"}
 	got := buildRestoreArgs(opts, "/a/b.dump")
-	want := []string{"pg_restore", "--dbname=recovery_test", "/a/b.dump"}
+	if !containsPair(got, "-U", "alice") {
+		t.Errorf("expected -U alice in args, got %v", got)
+	}
+}
+
+func TestBuildRestoreArgs_NoOptions(t *testing.T) {
+	opts := contract.Test{Username: "u", Database: "recovery_test"}
+	got := buildRestoreArgs(opts, "/a/b.dump")
+	want := []string{"pg_restore", "-U", "u", "--dbname=recovery_test", "/a/b.dump"}
 	if len(got) != len(want) {
 		t.Fatalf("length: got %d, want %d", len(got), len(want))
 	}
@@ -85,10 +98,19 @@ func TestTruncate(t *testing.T) {
 }
 
 func TestBuildRestoreArgs_ArtifactPathPreserved(t *testing.T) {
-	opts := contract.Test{Database: "db", RestoreOptions: []string{"--no-owner"}}
+	opts := contract.Test{Username: "u", Database: "db", RestoreOptions: []string{"--no-owner"}}
 	got := buildRestoreArgs(opts, "/restorelab/artifact/postgres.dump")
 	last := got[len(got)-1]
 	if !strings.HasSuffix(last, "postgres.dump") {
 		t.Errorf("artifact path lost: last arg is %q", last)
 	}
+}
+
+func containsPair(haystack []string, a, b string) bool {
+	for i := 0; i+1 < len(haystack); i++ {
+		if haystack[i] == a && haystack[i+1] == b {
+			return true
+		}
+	}
+	return false
 }
