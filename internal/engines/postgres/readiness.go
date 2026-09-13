@@ -12,25 +12,32 @@ import (
 	"github.com/techdev/restorelab/internal/sandbox"
 )
 
-// ReadinessTimeout bounds how long WaitUntilReady will poll for
-// pg_isready before giving up.
-const ReadinessTimeout = 60 * time.Second
+const (
+	// ReadinessTimeout bounds how long waitUntilReady will poll
+	// for a stable server before giving up.
+	ReadinessTimeout = 120 * time.Second
 
-// ReadinessPollInterval is the delay between pg_isready attempts.
-const ReadinessPollInterval = 500 * time.Millisecond
+	// ReadinessPollInterval is the delay between attempts.
+	ReadinessPollInterval = 250 * time.Millisecond
 
-// WaitUntilReady polls `pg_isready` inside the container until the
-// server accepts connections. It returns an error if the timeout
-// is reached or the context is cancelled.
-//
-// pg_isready exit codes:
-//
-//	0 — server accepting connections
-//	1 — server rejecting connections (still starting up)
-//	2 — no response to connection attempt
-//	3 — no attempt made (bad parameters)
-//
-// Only exit code 0 is treated as success.
+	// readinessStabilityChecks is how many consecutive successful
+	// SELECT 1 checks are required before we consider the server
+	// stable. The official postgres image starts a temporary
+	// server, creates databases, then restarts it — that window
+	// is short (~200ms), so a single positive signal is not
+	// enough. Requiring two checks 500ms apart guarantees we are
+	// talking to the final server, not the temporary one.
+	readinessStabilityChecks = 2
+
+	// readinessStabilityInterval is the delay between the
+	// stability checks.
+	readinessStabilityInterval = 500 * time.Millisecond
+)
+
+// waitUntilReady blocks until the PostgreSQL server inside the
+// container is truly ready to accept queries. It combines
+// pg_isready (fast socket check) with repeated SELECT 1 checks
+// (the authoritative readiness signal).
 func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Container, username, database string) error {
 	if c == nil || c.ID == "" {
 		return fmt.Errorf("container handle is empty")
@@ -40,40 +47,79 @@ func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Containe
 	}
 
 	deadline := time.Now().Add(ReadinessTimeout)
-	var lastResult *ExecResult
 	var lastErr error
+	var lastResult *ExecResult
 
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if time.Now().After(deadline) {
+			logs := containerLogs(ctx, cli, c.ID, 40)
 			if lastResult != nil {
-				logs := containerLogs(ctx, cli, c.ID, 40)
 				return fmt.Errorf("postgres not ready after %s (exit=%d, stderr=%q)\n--- container logs ---\n%s",
 					ReadinessTimeout, lastResult.ExitCode, lastResult.Stderr, logs)
 			}
 			if lastErr != nil {
-				return fmt.Errorf("postgres not ready after %s: %w", ReadinessTimeout, lastErr)
+				return fmt.Errorf("postgres not ready after %s: %w\n--- container logs ---\n%s",
+					ReadinessTimeout, lastErr, logs)
 			}
-			return fmt.Errorf("postgres not ready after %s", ReadinessTimeout)
+			return fmt.Errorf("postgres not ready after %s\n--- container logs ---\n%s",
+				ReadinessTimeout, logs)
 		}
 
+		// Step 1: pg_isready (fast).
 		res, err := ExecInContainer(ctx, cli, c.ID,
 			[]string{"pg_isready", "-U", username, "-d", database},
 			5*time.Second)
 		if err != nil {
 			lastErr = err
+			lastResult = nil
 			time.Sleep(ReadinessPollInterval)
 			continue
 		}
-		if res.ExitCode == 0 {
+		if res.ExitCode != 0 {
+			lastResult = res
+			lastErr = nil
+			time.Sleep(ReadinessPollInterval)
+			continue
+		}
+
+		// Step 2: pg_isready said "OK". Now verify with SELECT 1
+		// at least readinessStabilityChecks times, separated by
+		// readinessStabilityInterval. This filters out the
+		// temporary server that the entrypoint uses during init.
+		if stable(ctx, cli, c, username, database) {
 			return nil
 		}
-		lastResult = res
-		lastErr = nil
 		time.Sleep(ReadinessPollInterval)
 	}
+}
+
+// stable runs SELECT 1 readinessStabilityChecks times, waiting
+// readinessStabilityInterval between attempts. It returns true
+// only if every attempt succeeds.
+func stable(ctx context.Context, cli *client.Client, c *sandbox.Container, username, database string) bool {
+	for i := 0; i < readinessStabilityChecks; i++ {
+		if i > 0 {
+			select {
+			case <-ctx.Done():
+				return false
+			case <-time.After(readinessStabilityInterval):
+			}
+		}
+		res, err := ExecInContainer(ctx, cli, c.ID,
+			[]string{"psql", "-U", username, "-d", database,
+				"-tA", "-c", "SELECT 1"},
+			5*time.Second)
+		if err != nil {
+			return false
+		}
+		if res.ExitCode != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // containerLogs returns the last n lines of stdout+stderr of the
