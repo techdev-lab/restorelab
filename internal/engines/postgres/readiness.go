@@ -1,11 +1,14 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"time"
 
+	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
+	"github.com/docker/docker/pkg/stdcopy"
 	"github.com/techdev/restorelab/internal/sandbox"
 )
 
@@ -46,8 +49,9 @@ func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Containe
 		}
 		if time.Now().After(deadline) {
 			if lastResult != nil {
-				return fmt.Errorf("postgres not ready after %s (exit=%d, stderr=%q)",
-					ReadinessTimeout, lastResult.ExitCode, lastResult.Stderr)
+				logs := containerLogs(ctx, cli, c.ID, 40)
+				return fmt.Errorf("postgres not ready after %s (exit=%d, stderr=%q)\n--- container logs ---\n%s",
+					ReadinessTimeout, lastResult.ExitCode, lastResult.Stderr, logs)
 			}
 			if lastErr != nil {
 				return fmt.Errorf("postgres not ready after %s: %w", ReadinessTimeout, lastErr)
@@ -70,4 +74,25 @@ func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Containe
 		lastErr = nil
 		time.Sleep(ReadinessPollInterval)
 	}
+}
+
+// containerLogs returns the last n lines of stdout+stderr of the
+// given container. It is best-effort: on error it returns the
+// error string so the caller can still surface something useful.
+func containerLogs(ctx context.Context, cli *client.Client, containerID string, n int) string {
+	rc, err := cli.ContainerLogs(ctx, containerID, container.LogsOptions{
+		ShowStdout: true,
+		ShowStderr: true,
+		Tail:       fmt.Sprintf("%d", n),
+	})
+	if err != nil {
+		return "(could not fetch logs: " + err.Error() + ")"
+	}
+	defer rc.Close()
+
+	var buf bytes.Buffer
+	if _, err := stdcopy.StdCopy(&buf, &buf, rc); err != nil {
+		return "(could not read logs: " + err.Error() + ")"
+	}
+	return buf.String()
 }

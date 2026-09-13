@@ -173,7 +173,11 @@ func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg Contai
 	resp, err := cli.ContainerCreate(ctx,
 		&container.Config{
 			Image: cfg.Image,
-			User:  "postgres",
+			// NOTE: do NOT set User here. The official postgres
+			// entrypoint must start as root so it can chown the
+			// fresh PGDATA volume and then drop privileges via
+			// gosu. Forcing User=postgres prevents that and makes
+			// initdb fail silently.
 			Env: []string{
 				"POSTGRES_DB=" + cfg.Database,
 				"POSTGRES_USER=" + cfg.Username,
