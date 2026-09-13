@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/api/types/mount"
@@ -13,6 +14,18 @@ import (
 
 // ContainerNamePrefix is prepended to every sandbox container name.
 const ContainerNamePrefix = "restorelab-postgres-"
+
+// ArtifactMountDir is the directory inside the container where the
+// parent directory of the restored artifact is bind-mounted
+// read-only. The artifact itself is accessible at
+// ArtifactMountDir/<basename>.
+const ArtifactMountDir = "/restorelab/artifact"
+
+// ArtifactPathInContainer returns the absolute path of hostPath
+// as seen from inside the sandbox container.
+func ArtifactPathInContainer(hostPath string) string {
+	return filepath.Join(ArtifactMountDir, filepath.Base(hostPath))
+}
 
 // ContainerConfig collects every input needed to create a
 // hardened PostgreSQL container.
@@ -28,6 +41,12 @@ type ContainerConfig struct {
 
 	// PGDataVolume is the volume name mounted at PGDATA.
 	PGDataVolume string
+
+	// ArtifactPath is the absolute path on the host to the
+	// restored artifact file. When non-empty, its parent
+	// directory is bind-mounted read-only at ArtifactMountDir
+	// so pg_restore can read it without any write access.
+	ArtifactPath string
 
 	// Database, Username, Password seed the initial database.
 	Database string
@@ -49,6 +68,11 @@ type Container struct {
 	ID          string
 	Name        string
 	NetworkName string
+
+	// ArtifactPathInContainer is the path where the artifact is
+	// accessible inside the container. Empty if no artifact was
+	// mounted.
+	ArtifactPathInContainer string
 }
 
 // postgresRequiredCapabilities is the minimal set of Linux
@@ -108,6 +132,7 @@ func (c ContainerConfig) Validate() error {
 //   - no docker.sock mount
 //   - resource limits: ShmSize, Memory, PidsLimit
 //   - attached only to the internal sandbox network
+//   - artifact bind-mounted read-only (if ArtifactPath is set)
 func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg ContainerConfig) (*Container, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid container config: %w", err)
@@ -119,11 +144,31 @@ func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg Contai
 	if existing, err := cli.ContainerInspect(ctx, name); err == nil {
 		_ = cli.ContainerRemove(ctx, existing.ID, container.RemoveOptions{
 			Force:         true,
-			RemoveVolumes: false, // volume is tracked separately
+			RemoveVolumes: false,
 		})
 	}
 
 	pidsLimit := cfg.PidsLimit
+
+	// Build mounts. PGDATA volume is always mounted; the artifact
+	// directory is mounted only if the caller supplied a path.
+	mounts := []mount.Mount{
+		{
+			Type:   mount.TypeVolume,
+			Source: cfg.PGDataVolume,
+			Target: "/var/lib/postgresql/data",
+		},
+	}
+	artifactInContainer := ""
+	if cfg.ArtifactPath != "" {
+		artifactInContainer = ArtifactPathInContainer(cfg.ArtifactPath)
+		mounts = append(mounts, mount.Mount{
+			Type:     mount.TypeBind,
+			Source:   filepath.Dir(cfg.ArtifactPath),
+			Target:   ArtifactMountDir,
+			ReadOnly: true,
+		})
+	}
 
 	resp, err := cli.ContainerCreate(ctx,
 		&container.Config{
@@ -141,45 +186,31 @@ func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg Contai
 			},
 		},
 		&container.HostConfig{
-			// Network: attach to internal network only.
-			NetworkMode: container.NetworkMode(cfg.NetworkName),
-
-			// No published ports, ever.
+			NetworkMode:     container.NetworkMode(cfg.NetworkName),
 			PortBindings:    nil,
 			PublishAllPorts: false,
 
-			// Capabilities: drop all, add the minimum.
 			CapDrop:     strslice.StrSlice{"ALL"},
 			CapAdd:      postgresRequiredCapabilities,
 			SecurityOpt: []string{"no-new-privileges:true"},
 
-			// Filesystem: read-only rootfs, writable tmpfs paths,
-			// and one temporary volume for PGDATA.
 			ReadonlyRootfs: true,
 			Tmpfs: map[string]string{
 				"/tmp":            "size=256m,mode=1777",
 				"/run/postgresql": "size=64m,mode=755",
 			},
-			Mounts: []mount.Mount{
-				{
-					Type:   mount.TypeVolume,
-					Source: cfg.PGDataVolume,
-					Target: "/var/lib/postgresql/data",
-				},
-			},
+			Mounts: mounts,
 
-			// Resources.
 			ShmSize: cfg.ShmSize,
 			Resources: container.Resources{
 				Memory:    cfg.Memory,
 				PidsLimit: &pidsLimit,
 			},
 
-			// Explicitly deny privileged mode.
 			Privileged: false,
 		},
-		nil, // networkingConfig: we use NetworkMode instead
-		nil, // platform
+		nil,
+		nil,
 		name,
 	)
 	if err != nil {
@@ -187,9 +218,10 @@ func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg Contai
 	}
 
 	return &Container{
-		ID:          resp.ID,
-		Name:        name,
-		NetworkName: cfg.NetworkName,
+		ID:                      resp.ID,
+		Name:                    name,
+		NetworkName:             cfg.NetworkName,
+		ArtifactPathInContainer: artifactInContainer,
 	}, nil
 }
 

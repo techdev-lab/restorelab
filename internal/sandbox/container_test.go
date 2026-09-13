@@ -11,6 +11,7 @@ func validConfig() ContainerConfig {
 		RunID:        "test-run",
 		NetworkName:  "restorelab-test-run",
 		PGDataVolume: "restorelab-pgdata-test-run",
+		ArtifactPath: "/tmp/restorelab-test/backups/postgres.dump",
 		Database:     "recovery_test",
 		Username:     "restore_test",
 		Password:     "testpass",
@@ -92,6 +93,31 @@ func TestContainerConfig_PidsZero(t *testing.T) {
 	c.PidsLimit = 0
 	if err := c.Validate(); err == nil {
 		t.Fatal("expected error for zero pids_limit")
+	}
+}
+
+func TestContainerConfig_ArtifactPathOptional(t *testing.T) {
+	c := validConfig()
+	c.ArtifactPath = ""
+	if err := c.Validate(); err != nil {
+		t.Fatalf("empty ArtifactPath should be allowed: %v", err)
+	}
+}
+
+func TestArtifactPathInContainer(t *testing.T) {
+	cases := []struct {
+		host string
+		want string
+	}{
+		{"/tmp/restorelab-x/backups/postgres.dump", ArtifactMountDir + "/postgres.dump"},
+		{"/var/tmp/db.sql", ArtifactMountDir + "/db.sql"},
+		{"/a/b/c.dump", ArtifactMountDir + "/c.dump"},
+	}
+	for _, tc := range cases {
+		got := ArtifactPathInContainer(tc.host)
+		if got != tc.want {
+			t.Errorf("ArtifactPathInContainer(%q) = %q, want %q", tc.host, got, tc.want)
+		}
 	}
 }
 
