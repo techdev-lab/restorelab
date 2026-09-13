@@ -1,0 +1,66 @@
+version: 1
+
+name: postgres-restic-smoke-test
+
+description: "PostgreSQL recovery drill from a Restic backup"
+
+source:
+  provider: restic
+  repository_env: RESTIC_REPOSITORY
+  password_file_env: RESTIC_PASSWORD_FILE
+  snapshot: latest
+  path: /backups/postgres.dump
+  no_lock: false
+
+restore:
+  format: custom
+
+test:
+  engine: postgres
+  image: postgres:16@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  database: recovery_test
+  username: restore_test
+  password_env: TEST_DB_PASSWORD
+
+  restore_options:
+    - --clean
+    - --if-exists
+    - --no-owner
+    - --no-acl
+    - --exit-on-error
+
+  checks:
+    - name: connection
+      type: sql
+      query: "SELECT 1"
+      expect:
+        value: 1
+
+    - name: user_schemas_exist
+      type: sql
+      query: |
+        SELECT count(*)
+        FROM pg_namespace
+        WHERE nspname NOT LIKE 'pg_%'
+          AND nspname <> 'information_schema'
+      expect:
+        type: integer
+        greater_than: 0
+
+isolation:
+  network: internal
+  publish_ports: false
+  block_external_network: true
+  inspect_only: true
+
+limits:
+  max_artifact_size: 20GiB
+  timeout: 30m
+  memory: 2GiB
+  pids: 256
+  shm_size: 512MiB
+
+cleanup:
+  always: true
+  remove_volumes: true
+  force_remove: true
