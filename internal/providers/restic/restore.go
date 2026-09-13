@@ -36,7 +36,10 @@ func (p *Provider) RestoreArtifact(ctx context.Context, source contract.Source, 
 		return "", fmt.Errorf("resolve destination path: %w", err)
 	}
 
-	// Build: restic restore <snapshot>:<path> --target <dest>
+	// Build: restic restore <snapshot> --target <dest> --include <path>
+	//
+	// We use --include (not snapshot:subfolder) because the latter
+	// only accepts directories. The artifact is a single file.
 	target := source.Snapshot
 	if target == "" {
 		target = "latest"
@@ -45,11 +48,11 @@ func (p *Provider) RestoreArtifact(ctx context.Context, source contract.Source, 
 	if !strings.HasPrefix(sub, "/") {
 		sub = "/" + sub
 	}
-	spec := target + ":" + sub
 
 	cmd := p.baseCommand(source).WithSubcommand("restore",
-		spec,
+		target,
 		"--target", absDest,
+		"--include", sub,
 	)
 
 	if _, err := p.run(ctx, source, cmd, DefaultTimeout); err != nil {

@@ -56,11 +56,15 @@ func (p *Provider) buildEnv(source contract.Source) ([]string, error) {
 	if passFile == "" {
 		return nil, fmt.Errorf("environment variable %s is not set", source.PasswordFileEnv)
 	}
-	return []string{
-		"RESTIC_REPOSITORY=" + repo,
-		"RESTIC_PASSWORD_FILE=" + passFile,
-		"PATH=" + os.Getenv("PATH"),
-	}, nil
+	// Preserve the parent environment (HOME, PATH, XDG_CACHE_HOME,
+	// LANG, TMPDIR, ...) and layer our overrides on top. Restic
+	// needs HOME (or XDG_CACHE_HOME) to locate its cache directory.
+	env := append([]string{}, os.Environ()...)
+	env = append(env,
+		"RESTIC_REPOSITORY="+repo,
+		"RESTIC_PASSWORD_FILE="+passFile,
+	)
+	return env, nil
 }
 
 // run executes a restic command with the given timeout and returns
