@@ -27,13 +27,14 @@ func (c ResticCommand) Build() []string {
 	return args
 }
 
-// String renders the command for logging, with the password file
-// path redacted to avoid leaking secrets into logs.
+// String renders the command for logging. Any value that follows
+// --password-file is redacted so secrets never reach the logs.
 func (c ResticCommand) String() string {
 	parts := append([]string{"restic"}, c.Build()...)
-	for i, p := range parts {
-		if strings.Contains(p, "password") {
-			parts[i] = "[REDACTED]"
+	for i := 0; i < len(parts); i++ {
+		if parts[i] == "--password-file" && i+1 < len(parts) {
+			parts[i+1] = "[REDACTED]"
+			i++ // skip the redacted value
 		}
 	}
 	return strings.Join(parts, " ")

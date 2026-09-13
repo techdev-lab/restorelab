@@ -61,7 +61,7 @@ func TestValidate_RejectsEmptySubcommand(t *testing.T) {
 	}
 }
 
-func TestString_RedactsPassword(t *testing.T) {
+func TestString_RedactsPasswordValue(t *testing.T) {
 	cmd := ResticCommand{
 		GlobalArgs: []string{"--repo", "/repo", "--password-file", "/etc/restic.pass"},
 		Subcommand: "snapshots",
@@ -72,6 +72,22 @@ func TestString_RedactsPassword(t *testing.T) {
 	}
 	if !strings.Contains(s, "[REDACTED]") {
 		t.Errorf("expected [REDACTED] in String(): %s", s)
+	}
+	// Make sure the flag itself is still visible
+	if !strings.Contains(s, "--password-file") {
+		t.Errorf("expected --password-file flag in String(): %s", s)
+	}
+}
+
+func TestString_RedactsPasswordInBothPosition(t *testing.T) {
+	// The password file path could be the last argument
+	cmd := ResticCommand{
+		GlobalArgs: []string{"--repo", "/repo", "--password-file", "/secret/path"},
+		Subcommand: "version",
+	}
+	s := cmd.String()
+	if strings.Contains(s, "/secret/path") {
+		t.Errorf("password path leaked when last: %s", s)
 	}
 }
 
