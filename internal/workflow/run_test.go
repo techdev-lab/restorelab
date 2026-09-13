@@ -106,7 +106,7 @@ func TestErrString_Nil(t *testing.T) {
 }
 
 func TestErrString_NonNil(t *testing.T) {
-	err := contract.ParseFile("/does-not-exist")
+	_, err := contract.ParseFile("/does-not-exist")
 	if err == nil {
 		t.Skip("unexpected: file exists")
 	}
