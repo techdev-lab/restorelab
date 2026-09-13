@@ -31,3 +31,6 @@ reports/
 # Temp
 tmp/
 temp/
+
+# End-to-end test workspace
+.e2e/
