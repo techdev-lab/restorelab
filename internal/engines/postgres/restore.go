@@ -21,7 +21,7 @@ const RestoreTimeout = 30 * time.Minute
 // read-only, the container is isolated (no network egress, no
 // privileged, no docker.sock), and the operation is bounded by
 // RestoreTimeout.
-func Restore(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string, opts contract.Test) error {
+func restore(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string, opts contract.Test) error {
 	if c == nil || c.ID == "" {
 		return fmt.Errorf("container handle is empty")
 	}

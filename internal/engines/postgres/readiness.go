@@ -28,7 +28,7 @@ const ReadinessPollInterval = 500 * time.Millisecond
 //	3 — no attempt made (bad parameters)
 //
 // Only exit code 0 is treated as success.
-func WaitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Container, username, database string) error {
+func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Container, username, database string) error {
 	if c == nil || c.ID == "" {
 		return fmt.Errorf("container handle is empty")
 	}

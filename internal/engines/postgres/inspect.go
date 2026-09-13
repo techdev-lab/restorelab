@@ -19,7 +19,7 @@ const InspectTimeout = 60 * time.Second
 //
 // It does NOT prove that the archive is compatible with the
 // target PostgreSQL version, nor that restore will succeed.
-func InspectArchive(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string) error {
+func inspectArchive(ctx context.Context, cli *client.Client, c *sandbox.Container, artifactPathInContainer string) error {
 	if c == nil || c.ID == "" {
 		return fmt.Errorf("container handle is empty")
 	}
