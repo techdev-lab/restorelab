@@ -176,8 +176,21 @@ func runRun(args []string) int {
 	}
 	defer cli.Close()
 
-	// Root context with a hard ceiling.
-	ctx, cancel := rootContext(rootCtxLimit)
+	// Root context: bounded by the contract's own limits.timeout AND
+	// by the hardcoded absolute ceiling (rootCtxLimit). Previously
+	// limits.timeout was syntax-validated but never actually used —
+	// every run got the full 2h regardless of what the contract
+	// declared. c.Validate() already guarantees this parses, but we
+	// check the error rather than silently discard it.
+	timeout, err := contract.ParseDuration(c.Limits.Timeout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "parse limits.timeout: %v\n", err)
+		return exitFailure
+	}
+	if timeout > rootCtxLimit {
+		timeout = rootCtxLimit
+	}
+	ctx, cancel := rootContext(timeout)
 	defer cancel()
 
 	// Execute drill.
