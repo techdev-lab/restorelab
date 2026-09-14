@@ -60,6 +60,7 @@ func New(c *contract.Contract) *Checker {
 func (c *Checker) RunAll(ctx context.Context) []Result {
 	results := []Result{}
 	results = append(results, c.checkDockerDaemon(ctx))
+	results = append(results, c.checkDockerVersion(ctx))
 	results = append(results, c.checkResticBinary(ctx))
 	results = append(results, c.checkEnvVars()...)
 	results = append(results, c.checkSecretFiles()...)
