@@ -38,6 +38,7 @@ var allStages = []string{
 	"temp-dir",
 	"restic-metadata",
 	"restic-restore",
+	"enforce-artifact-size",
 	"inspect-archive",
 	"sandbox-network",
 	"sandbox-volume",
@@ -246,6 +247,57 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		Name:       "restic-restore",
 		Status:     report.StatusPass,
 		Message:    artifactPath,
+		DurationMS: time.Since(start).Milliseconds(),
+	})
+
+	// === Enforce artifact size limit ===
+	//
+	// limits.max_artifact_size was previously syntax-validated by
+	// c.Validate() but never actually enforced against anything.
+	// We check the ACTUAL restored artifact file (os.Stat), not the
+	// restic-metadata snapshot total, because RestoreArtifact only
+	// restores the single file named by the contract's source.path
+	// (via `restic restore --include`) — the snapshot total can
+	// legitimately include other files never restored here.
+	start = time.Now()
+	maxArtifactSize, err := contract.ParseByteSize(c.Limits.MaxArtifactSize)
+	if err != nil {
+		rep.AddStage(report.Stage{
+			Name:       "enforce-artifact-size",
+			Status:     report.StatusFail,
+			Error:      err.Error(),
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = "parse limits.max_artifact_size: " + err.Error()
+		return rep
+	}
+	info, err := os.Stat(artifactPath)
+	if err != nil {
+		rep.AddStage(report.Stage{
+			Name:       "enforce-artifact-size",
+			Status:     report.StatusFail,
+			Error:      err.Error(),
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = "stat restored artifact: " + err.Error()
+		return rep
+	}
+	actualSize := contract.ByteSize(info.Size())
+	if actualSize > maxArtifactSize {
+		errMsg := fmt.Sprintf("restored artifact is %d bytes, exceeds limits.max_artifact_size (%d bytes)", actualSize, maxArtifactSize)
+		rep.AddStage(report.Stage{
+			Name:       "enforce-artifact-size",
+			Status:     report.StatusFail,
+			Error:      errMsg,
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = errMsg
+		return rep
+	}
+	rep.AddStage(report.Stage{
+		Name:       "enforce-artifact-size",
+		Status:     report.StatusPass,
+		Message:    fmt.Sprintf("%d bytes (limit %d bytes)", actualSize, maxArtifactSize),
 		DurationMS: time.Since(start).Milliseconds(),
 	})
 
