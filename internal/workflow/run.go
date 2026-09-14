@@ -227,6 +227,34 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		DurationMS: time.Since(start).Milliseconds(),
 	})
 
+	// === Inspect archive (fail fast) ===
+	//
+	// Per Design Document v2.0.0 step 12, we verify the archive is
+	// structurally readable before allocating network, volume, and
+	// the full PostgreSQL sandbox. The inspection runs in a one-shot
+	// container built from the same pinned image, with no network,
+	// no volume, and a read-only bind mount of the artifact.
+	start = time.Now()
+	if err := sandbox.InspectArchive(ctx, r.CLI, sandbox.InspectConfig{
+		Image:        c.Test.Image,
+		RunID:        runID,
+		ArtifactPath: artifactPath,
+	}); err != nil {
+		rep.AddStage(report.Stage{
+			Name:       "inspect-archive",
+			Status:     report.StatusFail,
+			Error:      err.Error(),
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = "inspect archive: " + err.Error()
+		return rep
+	}
+	rep.AddStage(report.Stage{
+		Name:       "inspect-archive",
+		Status:     report.StatusPass,
+		DurationMS: time.Since(start).Milliseconds(),
+	})
+
 	// === Limits ===
 	memory, shm, err := parseLimits(c)
 	if err != nil {
@@ -410,35 +438,6 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		10*time.Second); err == nil && res.ExitCode == 0 {
 		rep.PostgresVersion = strings.TrimSpace(res.Stdout)
 	}
-
-	// === Artifact path in container ===
-	if ctr.ArtifactPathInContainer == "" {
-		rep.AddStage(report.Stage{
-			Name:   "inspect-archive",
-			Status: report.StatusFail,
-			Error:  "artifact not mounted in container",
-		})
-		rep.FailureReason = "artifact not mounted"
-		return rep
-	}
-
-	// === Inspect ===
-	start = time.Now()
-	if err := engine.InspectArchive(ctx, ctr, ctr.ArtifactPathInContainer); err != nil {
-		rep.AddStage(report.Stage{
-			Name:       "inspect-archive",
-			Status:     report.StatusFail,
-			Error:      err.Error(),
-			DurationMS: time.Since(start).Milliseconds(),
-		})
-		rep.FailureReason = "inspect archive: " + err.Error()
-		return rep
-	}
-	rep.AddStage(report.Stage{
-		Name:       "inspect-archive",
-		Status:     report.StatusPass,
-		DurationMS: time.Since(start).Milliseconds(),
-	})
 
 	// === pg_restore ===
 	start = time.Now()
