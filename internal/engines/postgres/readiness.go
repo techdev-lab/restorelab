@@ -9,7 +9,7 @@ import (
 	"github.com/docker/docker/api/types/container"
 	"github.com/docker/docker/client"
 	"github.com/docker/docker/pkg/stdcopy"
-	"github.com/techdev/restorelab/internal/sandbox"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 const (

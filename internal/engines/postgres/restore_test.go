@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/techdev/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/contract"
 )
 
 func TestBuildRestoreArgs_Order(t *testing.T) {

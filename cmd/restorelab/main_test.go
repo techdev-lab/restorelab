@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/techdev/restorelab/internal/report"
+	"github.com/techdev-lab/restorelab/internal/report"
 )
 
 // captureStdout redirects os.Stdout during fn and returns what was

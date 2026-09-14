@@ -21,12 +21,12 @@ import (
 
 	"github.com/docker/docker/client"
 
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/engines/postgres"
-	"github.com/techdev/restorelab/internal/preflight"
-	"github.com/techdev/restorelab/internal/providers/restic"
-	"github.com/techdev/restorelab/internal/report"
-	"github.com/techdev/restorelab/internal/sandbox"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/engines/postgres"
+	"github.com/techdev-lab/restorelab/internal/preflight"
+	"github.com/techdev-lab/restorelab/internal/providers/restic"
+	"github.com/techdev-lab/restorelab/internal/report"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 // allStages is the canonical ordered list of stages the workflow

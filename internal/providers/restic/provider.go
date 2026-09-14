@@ -9,7 +9,7 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/techdev/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/contract"
 )
 
 // DefaultTimeout is applied to every restic invocation unless the

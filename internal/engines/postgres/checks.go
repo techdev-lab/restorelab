@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/docker/docker/client"
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/engines"
-	"github.com/techdev/restorelab/internal/sandbox"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/engines"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 // CheckTimeout bounds a single SQL check.

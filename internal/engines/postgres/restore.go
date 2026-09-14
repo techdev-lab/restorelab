@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/docker/docker/client"
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/sandbox"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 // RestoreTimeout bounds the pg_restore step.

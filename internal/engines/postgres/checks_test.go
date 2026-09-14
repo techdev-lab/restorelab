@@ -3,8 +3,8 @@ package postgres
 import (
 	"testing"
 
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/engines"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/engines"
 )
 
 func TestBuildPSQLArgs(t *testing.T) {

@@ -11,7 +11,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/techdev/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/contract"
 )
 
 // Status represents the outcome of a single preflight check.

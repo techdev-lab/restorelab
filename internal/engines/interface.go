@@ -5,8 +5,8 @@ package engines
 import (
 	"context"
 
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/sandbox"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 // CheckResult is the outcome of a single validation check.

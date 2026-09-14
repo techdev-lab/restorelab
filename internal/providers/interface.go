@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/techdev/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/contract"
 )
 
 // Snapshot represents a single point-in-time backup snapshot.

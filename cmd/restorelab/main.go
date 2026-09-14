@@ -22,10 +22,10 @@ import (
 
 	"github.com/docker/docker/client"
 
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/preflight"
-	"github.com/techdev/restorelab/internal/report"
-	"github.com/techdev/restorelab/internal/workflow"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/preflight"
+	"github.com/techdev-lab/restorelab/internal/report"
+	"github.com/techdev-lab/restorelab/internal/workflow"
 )
 
 // version is set at build time via -ldflags.

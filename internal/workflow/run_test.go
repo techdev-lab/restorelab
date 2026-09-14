@@ -3,7 +3,7 @@ package workflow
 import (
 	"testing"
 
-	"github.com/techdev/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/contract"
 )
 
 func TestGenerateRunID_Unique(t *testing.T) {

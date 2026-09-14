@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/techdev/restorelab/internal/contract"
-	"github.com/techdev/restorelab/internal/providers"
+	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/providers"
 )
 
 // resticSnapshot mirrors the JSON shape of `restic snapshots --json`.

@@ -1,4 +1,4 @@
-module github.com/techdev/restorelab
+module github.com/techdev-lab/restorelab
 
 go 1.26.0
 
