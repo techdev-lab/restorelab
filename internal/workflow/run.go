@@ -345,6 +345,42 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		DurationMS: time.Since(start).Milliseconds(),
 	})
 
+	// === Isolation audit ===
+	// Verify via the Docker Engine API that the container is
+	// actually configured as intended: no published ports, one
+	// internal network, no Docker socket, readonly rootfs, no
+	// privileged mode, no-new-privileges, minimal capabilities,
+	// and resource limits set.
+	start = time.Now()
+	auditResults, err := sandbox.AuditContainer(ctx, r.CLI, ctr.ID, cfg.NetworkName)
+	if err != nil {
+		rep.AddStage(report.Stage{
+			Name:       "container-isolation",
+			Status:     report.StatusFail,
+			Error:      err.Error(),
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = "isolation audit: " + err.Error()
+		return rep
+	}
+	auditSummary := sandbox.Summary(auditResults)
+	if !sandbox.AllPassed(auditResults) {
+		rep.AddStage(report.Stage{
+			Name:       "container-isolation",
+			Status:     report.StatusFail,
+			Error:      auditSummary,
+			DurationMS: time.Since(start).Milliseconds(),
+		})
+		rep.FailureReason = "isolation audit failed: " + auditSummary
+		return rep
+	}
+	rep.AddStage(report.Stage{
+		Name:       "container-isolation",
+		Status:     report.StatusPass,
+		Message:    auditSummary,
+		DurationMS: time.Since(start).Milliseconds(),
+	})
+
 	// === Engine ===
 	engine := postgres.NewEngine(r.CLI)
 
