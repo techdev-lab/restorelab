@@ -43,6 +43,33 @@ func TestFindFiles_NoMatch(t *testing.T) {
 	}
 }
 
+func TestFindFiles_RejectsSymlink(t *testing.T) {
+	// The archive is untrusted input (SECURITY.md's "hostile archive"
+	// threat model). A symlink inside destination, named like the
+	// wanted artifact, pointing to a real file OUTSIDE destination,
+	// must never be treated as a match.
+	dir := t.TempDir()
+	outside := t.TempDir()
+
+	secret := filepath.Join(outside, "postgres.dump")
+	if err := os.WriteFile(secret, []byte("outside destination"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	evilLink := filepath.Join(dir, "postgres.dump")
+	if err := os.Symlink(secret, evilLink); err != nil {
+		t.Fatal(err)
+	}
+
+	matches, err := findFiles(dir, "postgres.dump")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("expected the symlink to be rejected (0 matches), got %v", matches)
+	}
+}
+
 func TestFindFiles_MultipleMatches(t *testing.T) {
 	dir := t.TempDir()
 	for _, sub := range []string{"a", "b"} {

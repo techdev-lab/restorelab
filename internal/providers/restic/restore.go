@@ -83,7 +83,13 @@ func (p *Provider) RestoreArtifact(ctx context.Context, source contract.Source, 
 		return "", fmt.Errorf("artifact %q escapes destination %q", found, absDest)
 	}
 
-	info, err := os.Stat(found)
+	// Lstat, not Stat: the archive is untrusted input (SECURITY.md's
+	// "hostile archive" threat model). Stat follows symlinks, so a
+	// symlink planted in the backup whose name matches the wanted
+	// artifact could resolve to an arbitrary path outside destination
+	// and still pass an IsRegular() check on its target. Lstat reports
+	// on the symlink itself, so IsRegular() correctly rejects it.
+	info, err := os.Lstat(found)
 	if err != nil {
 		return "", fmt.Errorf("stat artifact: %w", err)
 	}
@@ -95,14 +101,18 @@ func (p *Provider) RestoreArtifact(ctx context.Context, source contract.Source, 
 }
 
 // findFiles walks root and returns paths of regular files whose
-// base name matches name. It does not follow symlinks.
+// base name matches name. It rejects symlinks, directories, and any
+// other non-regular entry (sockets, devices, named pipes) in one
+// check via d.Type().IsRegular() — the archive is untrusted input,
+// so a symlink whose name matches the wanted artifact must never be
+// treated as a candidate, since it could point outside destination.
 func findFiles(root, name string) ([]string, error) {
 	var matches []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
+		if !d.Type().IsRegular() {
 			return nil
 		}
 		if d.Name() == name {
