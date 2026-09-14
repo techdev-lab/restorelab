@@ -33,6 +33,29 @@ RestoreLab closes that gap by giving you a way to prove restorability
 on a schedule, in an isolated sandbox, without ever touching your
 production database or host.
 
+## How it works
+
+```mermaid
+flowchart LR
+    A[("Restic\nrepository")] -->|restore snapshot| B["PostgreSQL\ncustom-format dump"]
+    B --> C
+
+    subgraph C["Hardened disposable Docker sandbox"]
+        direction LR
+        D["pg_restore"] --> E["SQL checks\n(your contract)"]
+    end
+
+    E --> F["JSON + HTML\nreport"]
+    C -.->|always, via defer| G["Cleanup\n(container + volumes removed)"]
+
+    style C fill:#0d1117,stroke:#58a6ff,color:#c9d1d9
+    style G fill:#161b22,stroke:#8b949e,color:#8b949e
+```
+
+The sandbox has no published ports, no Docker socket mount, and never
+touches your production database. See [Security properties](#security-properties)
+for the full list of hardening measures.
+
 ## Why not just...
 
 | Approach | Archive exists | Archive not corrupted | Database actually restores | Runs isolated from production |
