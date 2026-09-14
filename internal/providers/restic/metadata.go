@@ -72,4 +72,3 @@ func (p *Provider) GetSnapshotMetadata(ctx context.Context, source contract.Sour
 	}
 	return meta, nil
 }
-

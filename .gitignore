@@ -34,3 +34,6 @@ temp/
 
 # End-to-end test workspace
 .e2e/
+
+# Personal homelab test contracts (real paths/services -- never public)
+/homelab/
