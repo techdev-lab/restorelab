@@ -2,6 +2,8 @@ module github.com/techdev/restorelab
 
 go 1.26.0
 
+toolchain go1.26.7
+
 require (
 	github.com/docker/docker v28.5.2+incompatible
 	gopkg.in/yaml.v3 v3.0.1
@@ -37,3 +39,4 @@ require (
 	golang.org/x/time v0.16.0 // indirect
 	gotest.tools/v3 v3.5.2 // indirect
 )
+
