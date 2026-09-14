@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strings"
 
 	"github.com/techdev/restorelab/internal/contract"
 	"github.com/techdev/restorelab/internal/providers"
@@ -74,35 +73,3 @@ func (p *Provider) GetSnapshotMetadata(ctx context.Context, source contract.Sour
 	return meta, nil
 }
 
-// parseResticVersion extracts the semver from a `restic version`
-// line. Useful for tests.
-func parseResticVersion(line string) string {
-	m := resticVersionRe.FindStringSubmatch(line)
-	if m == nil {
-		return ""
-	}
-	return m[1]
-}
-
-// compareVersions returns -1, 0, or 1 comparing a to b as semver.
-// It is deliberately simple: it does not handle pre-release tags.
-func compareVersions(a, b string) int {
-	pa := strings.Split(a, ".")
-	pb := strings.Split(b, ".")
-	for i := 0; i < 3; i++ {
-		var va, vb int
-		if i < len(pa) {
-			fmt.Sscanf(pa[i], "%d", &va)
-		}
-		if i < len(pb) {
-			fmt.Sscanf(pb[i], "%d", &vb)
-		}
-		if va < vb {
-			return -1
-		}
-		if va > vb {
-			return 1
-		}
-	}
-	return 0
-}
