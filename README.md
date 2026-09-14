@@ -1,7 +1,6 @@
 # RestoreLab
 
 ![CI](https://github.com/techdev-lab/restorelab/actions/workflows/test.yml/badge.svg)
-![Go Report Card](https://goreportcard.com/badge/github.com/techdev-lab/restorelab)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Go Version](https://img.shields.io/badge/go-1.26+-00ADD8.svg)
 
