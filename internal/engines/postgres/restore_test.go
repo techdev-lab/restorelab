@@ -7,19 +7,6 @@ import (
 	"github.com/techdev/restorelab/internal/contract"
 )
 
-func TestBuildInspectArgs(t *testing.T) {
-	got := buildInspectArgs("/restorelab/artifact/postgres.dump")
-	want := []string{"pg_restore", "--list", "/restorelab/artifact/postgres.dump"}
-	if len(got) != len(want) {
-		t.Fatalf("length: got %d, want %d", len(got), len(want))
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Errorf("position %d: got %q, want %q", i, got[i], want[i])
-		}
-	}
-}
-
 func TestBuildRestoreArgs_Order(t *testing.T) {
 	opts := contract.Test{
 		Username: "restore_test",

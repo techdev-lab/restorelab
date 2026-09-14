@@ -31,10 +31,6 @@ type DatabaseEngine interface {
 	// or the context is cancelled.
 	WaitUntilReady(ctx context.Context, c *sandbox.Container, username, database string) error
 
-	// InspectArchive runs a lightweight structural check on the
-	// artifact before attempting a full restore.
-	InspectArchive(ctx context.Context, c *sandbox.Container, artifactPath string) error
-
 	// Restore loads the artifact into the target database using the
 	// options specified in the contract.
 	Restore(ctx context.Context, c *sandbox.Container, artifactPath string, opts contract.Test) error

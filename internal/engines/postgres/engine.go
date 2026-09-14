@@ -37,12 +37,6 @@ func (e *Engine) WaitUntilReady(ctx context.Context, c *sandbox.Container, usern
 	return waitUntilReady(ctx, e.CLI, c, username, database)
 }
 
-// InspectArchive runs `pg_restore --list` on the artifact inside
-// the container.
-func (e *Engine) InspectArchive(ctx context.Context, c *sandbox.Container, artifactPath string) error {
-	return inspectArchive(ctx, e.CLI, c, artifactPath)
-}
-
 // Restore loads the artifact into the target database using the
 // contract's restore options.
 func (e *Engine) Restore(ctx context.Context, c *sandbox.Container, artifactPath string, opts contract.Test) error {

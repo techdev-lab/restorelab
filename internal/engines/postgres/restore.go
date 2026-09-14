@@ -73,3 +73,11 @@ func buildRestoreArgs(opts contract.Test, artifactPathInContainer string) []stri
 	args = append(args, artifactPathInContainer)
 	return args
 }
+
+// truncate shortens s to at most n bytes for error messages.
+func truncate(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	return s[:n] + "..."
+}
