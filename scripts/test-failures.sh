@@ -301,6 +301,6 @@ log "=============================="
 log "All failure-mode scenarios passed"
 log "=============================="
 echo "  1. corrupted archive -> inspect-archive FAIL"
-echo "  2. wrong password    -> restic-metadata FAIL"
+echo "  2. wrong password    -> restic-restore  FAIL (metadata WARNING)"
 echo "  3. missing path      -> restic-restore  FAIL"
 exit 0

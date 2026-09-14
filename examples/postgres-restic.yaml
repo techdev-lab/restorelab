@@ -17,7 +17,7 @@ restore:
 
 test:
   engine: postgres
-  image: postgres:16@sha256:REPLACE_WITH_VERIFIED_DIGEST
+  image: postgres:16@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
   database: recovery_test
   username: restore_test
   password_env: TEST_DB_PASSWORD
