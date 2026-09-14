@@ -156,7 +156,7 @@ func AuditContainer(ctx context.Context, cli *client.Client, containerID, expect
 	}
 	actualCaps := map[string]bool{}
 	for _, c := range info.HostConfig.CapAdd {
-		actualCaps[strings.ToUpper(c)] = true
+		actualCaps[normalizeCap(c)] = true
 	}
 	var missing []string
 	for c := range expectedCaps {
@@ -206,14 +206,20 @@ func AllPassed(results []AuditResult) bool {
 	return true
 }
 
-// Summary returns a one-line summary of the audit results, listing
-// the names of any failed checks.
+// Summary returns a one-line summary of the audit results. For any
+// failed check, the summary includes the check's Details string so
+// operators can see exactly what went wrong without opening the
+// full report.
 func Summary(results []AuditResult) string {
 	passed := 0
 	var failed []string
 	for _, r := range results {
 		if r.Passed {
 			passed++
+			continue
+		}
+		if r.Details != "" {
+			failed = append(failed, fmt.Sprintf("%s (%s)", r.Name, r.Details))
 		} else {
 			failed = append(failed, r.Name)
 		}
@@ -223,4 +229,13 @@ func Summary(results []AuditResult) string {
 	}
 	return fmt.Sprintf("%d/%d passed; failed: %s",
 		passed, len(results), strings.Join(failed, ", "))
+}
+
+// normalizeCap strips the "CAP_" prefix (if present) and upper-cases
+// the rest. Docker's Go SDK returns capabilities as "CAP_CHOWN"
+// while Dockerfiles and the CLI use "CHOWN". Normalizing makes the
+// comparison independent of which form the daemon returns.
+func normalizeCap(s string) string {
+	s = strings.ToUpper(s)
+	return strings.TrimPrefix(s, "CAP_")
 }

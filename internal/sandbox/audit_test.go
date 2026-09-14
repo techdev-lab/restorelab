@@ -70,3 +70,23 @@ func TestAuditResult_Fields(t *testing.T) {
 		t.Errorf("unexpected fields: %+v", r)
 	}
 }
+
+func TestNormalizeCap(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"CAP_CHOWN", "CHOWN"},
+		{"CHOWN", "CHOWN"},
+		{"cap_chown", "CHOWN"},
+		{"Cap_Dac_Override", "DAC_OVERRIDE"},
+		{"", ""},
+		{"CAP_", ""},
+	}
+	for _, tc := range cases {
+		got := normalizeCap(tc.in)
+		if got != tc.want {
+			t.Errorf("normalizeCap(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
