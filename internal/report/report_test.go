@@ -176,3 +176,64 @@ func TestDefaultScopeNotes_NoUnverifiedStats(t *testing.T) {
 func readAll(path string) ([]byte, error) {
 	return osReadFile(path)
 }
+
+func TestFillNotRun_MarksMissingStages(t *testing.T) {
+	r := New("run", "c", "/p")
+	r.AddStage(Stage{Name: "preflight", Status: StatusPass})
+	r.AddStage(Stage{Name: "inspect-archive", Status: StatusFail, Error: "boom"})
+	r.FillNotRun([]string{"preflight", "temp-dir", "inspect-archive", "sandbox-network"})
+
+	byName := map[string]Status{}
+	for _, s := range r.Stages {
+		byName[s.Name] = s.Status
+	}
+	if byName["preflight"] != StatusPass {
+		t.Errorf("preflight should remain PASS, got %s", byName["preflight"])
+	}
+	if byName["inspect-archive"] != StatusFail {
+		t.Errorf("inspect-archive should remain FAIL, got %s", byName["inspect-archive"])
+	}
+	if byName["temp-dir"] != StatusNotRun {
+		t.Errorf("temp-dir should be NOT_RUN, got %s", byName["temp-dir"])
+	}
+	if byName["sandbox-network"] != StatusNotRun {
+		t.Errorf("sandbox-network should be NOT_RUN, got %s", byName["sandbox-network"])
+	}
+}
+
+func TestFillNotRun_PreservesOrder(t *testing.T) {
+	r := New("run", "c", "/p")
+	r.AddStage(Stage{Name: "a", Status: StatusPass})
+	r.FillNotRun([]string{"a", "b", "c", "d"})
+
+	want := []string{"a", "b", "c", "d"}
+	if len(r.Stages) != len(want) {
+		t.Fatalf("stages count = %d, want %d", len(r.Stages), len(want))
+	}
+	for i, name := range want {
+		if r.Stages[i].Name != name {
+			t.Errorf("position %d: got %q, want %q", i, r.Stages[i].Name, name)
+		}
+	}
+}
+
+func TestFillNotRun_DoesNotDuplicate(t *testing.T) {
+	r := New("run", "c", "/p")
+	r.AddStage(Stage{Name: "a", Status: StatusPass})
+	r.AddStage(Stage{Name: "b", Status: StatusPass})
+	r.FillNotRun([]string{"a", "b"})
+
+	if len(r.Stages) != 2 {
+		t.Errorf("stages count = %d, want 2", len(r.Stages))
+	}
+}
+
+func TestFillNotRun_EmptyCanonical(t *testing.T) {
+	r := New("run", "c", "/p")
+	r.AddStage(Stage{Name: "a", Status: StatusPass})
+	r.FillNotRun(nil)
+
+	if len(r.Stages) != 1 {
+		t.Errorf("stages count = %d, want 1", len(r.Stages))
+	}
+}

@@ -29,6 +29,25 @@ import (
 	"github.com/techdev/restorelab/internal/sandbox"
 )
 
+// allStages is the canonical ordered list of stages the workflow
+// can record. When the workflow returns early (any failure), any
+// stage that never ran is marked NOT_RUN in the final report so
+// operators can see exactly which stages were attempted.
+var allStages = []string{
+	"preflight",
+	"temp-dir",
+	"restic-metadata",
+	"restic-restore",
+	"inspect-archive",
+	"sandbox-network",
+	"sandbox-volume",
+	"sandbox-container",
+	"sandbox-start",
+	"container-isolation",
+	"postgres-ready",
+	"pg-restore",
+}
+
 // Runner executes a single recovery drill.
 type Runner struct {
 	CLI      *client.Client
@@ -129,6 +148,9 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		} else {
 			rep.CleanupStatus = report.StatusWarning
 		}
+		// Mark every stage that never ran as NOT_RUN so the report
+		// is explicit about what was skipped vs what was attempted.
+		rep.FillNotRun(allStages)
 		rep.Finalize()
 	}()
 

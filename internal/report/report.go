@@ -136,6 +136,27 @@ func (r *Report) computeOverall() Status {
 	return StatusPass
 }
 
+// FillNotRun marks every stage in canonical that does not already
+// appear in r.Stages as StatusNotRun, preserving the canonical
+// order at the end of the stage list. This is called by the
+// workflow before Finalize so that early-return paths still
+// produce a report that shows every stage.
+func (r *Report) FillNotRun(canonical []string) {
+	seen := make(map[string]bool, len(r.Stages))
+	for _, s := range r.Stages {
+		seen[s.Name] = true
+	}
+	for _, name := range canonical {
+		if seen[name] {
+			continue
+		}
+		r.Stages = append(r.Stages, Stage{
+			Name:   name,
+			Status: StatusNotRun,
+		})
+	}
+}
+
 // DefaultScopeNotes returns the standard scope limitations for
 // the v0.1.0 release. These strings are deliberately factual and
 // contain no unverified statistics.

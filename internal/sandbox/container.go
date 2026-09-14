@@ -202,6 +202,7 @@ func CreatePostgresContainer(ctx context.Context, cli *client.Client, cfg Contai
 			Tmpfs: map[string]string{
 				"/tmp":            "size=256m,mode=1777",
 				"/run/postgresql": "size=64m,mode=755",
+				"/etc/postgresql": "size=8m,mode=1777",
 			},
 			Mounts: mounts,
 
