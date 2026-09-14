@@ -41,12 +41,16 @@ func restore(ctx context.Context, cli *client.Client, c *sandbox.Container, arti
 	cmd := buildRestoreArgs(opts, artifactPathInContainer)
 	res, err := ExecInContainer(ctx, cli, c.ID, cmd, RestoreTimeout)
 	if err != nil {
-		logs := containerLogs(ctx, cli, c.ID, 40)
-		return fmt.Errorf("pg_restore: %w\n--- container logs ---\n%s", err, logs)
+		// Note: no "pg_restore:" prefix here — the caller (workflow.Run,
+		// stage "pg-restore") already prefixes FailureReason with
+		// "pg_restore: ". Prefixing here too produced a confusing
+		// doubled "pg_restore: pg_restore: ..." message.
+		logs := containerLogs(cli, c.ID, 40)
+		return fmt.Errorf("%w\n--- container logs ---\n%s", err, logs)
 	}
 	if res.ExitCode != 0 {
-		logs := containerLogs(ctx, cli, c.ID, 40)
-		return fmt.Errorf("pg_restore failed (exit=%d): %s\n--- container logs ---\n%s",
+		logs := containerLogs(cli, c.ID, 40)
+		return fmt.Errorf("failed (exit=%d): %s\n--- container logs ---\n%s",
 			res.ExitCode, truncate(res.Stderr, 2000), logs)
 	}
 	return nil

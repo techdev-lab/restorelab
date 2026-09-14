@@ -55,7 +55,7 @@ func waitUntilReady(ctx context.Context, cli *client.Client, c *sandbox.Containe
 			return ctx.Err()
 		}
 		if time.Now().After(deadline) {
-			logs := containerLogs(ctx, cli, c.ID, 40)
+			logs := containerLogs(cli, c.ID, 40)
 			if lastResult != nil {
 				return fmt.Errorf("postgres not ready after %s (exit=%d, stderr=%q)\n--- container logs ---\n%s",
 					ReadinessTimeout, lastResult.ExitCode, lastResult.Stderr, logs)
@@ -122,11 +122,25 @@ func stable(ctx context.Context, cli *client.Client, c *sandbox.Container, usern
 	return true
 }
 
+// diagnosticLogsTimeout bounds how long containerLogs waits to fetch
+// logs for a diagnostic message. It is deliberately short and
+// independent of the caller's context.
+const diagnosticLogsTimeout = 5 * time.Second
+
 // containerLogs returns the last n lines of stdout+stderr of the
 // given container. It is best-effort: on error it returns the
 // error string so the caller can still surface something useful.
-func containerLogs(ctx context.Context, cli *client.Client, containerID string, n int) string {
-	rc, err := cli.ContainerLogs(ctx, containerID, container.LogsOptions{
+//
+// It always uses a fresh context.Background()-derived timeout,
+// never the caller's ctx: containerLogs is called after a failure —
+// often after the caller's context was itself cancelled (SIGTERM,
+// deadline exceeded) — and reusing that context here would make the
+// diagnostic fetch fail immediately too, producing a confusing
+// nested error instead of the actual container output.
+func containerLogs(cli *client.Client, containerID string, n int) string {
+	logCtx, cancel := context.WithTimeout(context.Background(), diagnosticLogsTimeout)
+	defer cancel()
+	rc, err := cli.ContainerLogs(logCtx, containerID, container.LogsOptions{
 		ShowStdout: true,
 		ShowStderr: true,
 		Tail:       fmt.Sprintf("%d", n),
