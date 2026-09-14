@@ -44,6 +44,12 @@ applies that idea to Docker-based PostgreSQL backups.
 - Go 1.22+ if building from source
 - PostgreSQL image pinned by digest
 
+## Real-world validation
+
+See docs/REAL-WORLD-VALIDATION.md for findings from testing
+RestoreLab against real HomeLab backups, including how two
+issues with custom database images were found and fixed.
+
 ## Build
 
   git clone https://github.com/YOUR-USERNAME/restorelab
