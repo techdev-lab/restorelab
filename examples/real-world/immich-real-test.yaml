@@ -7,7 +7,7 @@ source:
   repository_env: RESTIC_REPOSITORY
   password_file_env: RESTIC_PASSWORD_FILE
   snapshot: latest
-  path: /home/techdev/restorelab-test/data/postgres.dump
+  path: /data/postgres.dump
   no_lock: false
 
 restore:
