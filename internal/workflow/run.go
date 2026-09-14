@@ -271,7 +271,12 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		rep.FailureReason = "parse limits.max_artifact_size: " + err.Error()
 		return rep
 	}
-	info, err := os.Stat(artifactPath)
+	// Lstat, not Stat: defense-in-depth alongside restic.RestoreArtifact's
+	// own Lstat+IsRegular check (finding #7). artifactPath was already
+	// validated as a genuine regular file, not a symlink, before this
+	// stage runs — Lstat here means a future regression upstream still
+	// can't get a symlink's target size reported instead of rejected.
+	info, err := os.Lstat(artifactPath)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "enforce-artifact-size",
