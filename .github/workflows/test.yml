@@ -91,3 +91,27 @@ jobs:
 
       - name: Run failure-mode tests
         run: ./scripts/test-failures.sh
+
+  sigterm:
+    name: SIGTERM cleanup test
+    runs-on: ubuntu-latest
+    needs: unit
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache: true
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential libc6-dev restic
+
+      - name: Verify Docker is available
+        run: docker version
+
+      - name: Run SIGTERM cleanup test
+        run: ./scripts/test-sigterm.sh
