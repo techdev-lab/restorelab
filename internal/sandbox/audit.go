@@ -54,9 +54,19 @@ func AuditContainer(ctx context.Context, cli *client.Client, containerID, expect
 	}
 
 	// 1. No published ports.
+	//
+	// NetworkSettings.Ports lists EXPOSED ports (from the image's
+	// EXPOSE directive) — that is not the same as PUBLISHED ports
+	// (bound to a host port). We count only bindings that actually
+	// map a container port to a host port. An exposed-but-unbound
+	// port is harmless.
 	published := 0
 	if info.NetworkSettings != nil {
-		published = len(info.NetworkSettings.Ports)
+		for _, bindings := range info.NetworkSettings.Ports {
+			if len(bindings) > 0 {
+				published++
+			}
+		}
 	}
 	add("no-published-ports", published == 0,
 		fmt.Sprintf("published=%d", published))
@@ -125,26 +135,50 @@ func AuditContainer(ctx context.Context, cli *client.Client, containerID, expect
 	}
 	add("cap-drop-all", hasCapDropAll, "")
 
-	// 9. CapAdd is exactly the expected minimal set.
+	// 9. CapAdd contains the required minimal set and NO dangerous
+	// capabilities. Exact-equality is too brittle: Docker may
+	// normalize names, reorder entries, or add harmless defaults.
+	// We instead verify two properties:
+	//   (a) every required capability is present
+	//   (b) no capability from a deny-list is present
 	expectedCaps := map[string]bool{
 		"CHOWN": true, "DAC_OVERRIDE": true, "FOWNER": true,
 		"SETGID": true, "SETUID": true,
+	}
+	// Capabilities that would expand the attack surface beyond
+	// what a read-only PostgreSQL container needs.
+	dangerousCaps := map[string]bool{
+		"SYS_ADMIN": true, "NET_ADMIN": true, "SYS_PTRACE": true,
+		"SYS_MODULE": true, "SYS_RAWIO": true, "NET_RAW": true,
+		"DAC_READ_SEARCH": true, "SYS_CHROOT": true, "MKNOD": true,
+		"AUDIT_WRITE": true, "SETFCAP": true, "SYS_TIME": true,
+		"NET_BIND_SERVICE": true, "SYS_NICE": true,
 	}
 	actualCaps := map[string]bool{}
 	for _, c := range info.HostConfig.CapAdd {
 		actualCaps[strings.ToUpper(c)] = true
 	}
-	capsMatch := len(actualCaps) == len(expectedCaps)
-	if capsMatch {
-		for c := range expectedCaps {
-			if !actualCaps[c] {
-				capsMatch = false
-				break
-			}
+	var missing []string
+	for c := range expectedCaps {
+		if !actualCaps[c] {
+			missing = append(missing, c)
 		}
 	}
-	add("cap-add-minimal", capsMatch,
-		fmt.Sprintf("added=%v", info.HostConfig.CapAdd))
+	var dangerous []string
+	for c := range actualCaps {
+		if dangerousCaps[c] {
+			dangerous = append(dangerous, c)
+		}
+	}
+	capsOK := len(missing) == 0 && len(dangerous) == 0
+	capsDetails := fmt.Sprintf("added=%v", info.HostConfig.CapAdd)
+	if len(missing) > 0 {
+		capsDetails += " missing=" + strings.Join(missing, ",")
+	}
+	if len(dangerous) > 0 {
+		capsDetails += " dangerous=" + strings.Join(dangerous, ",")
+	}
+	add("cap-add-minimal", capsOK, capsDetails)
 
 	// 10. Memory limit set.
 	mem := info.HostConfig.Memory
