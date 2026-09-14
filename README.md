@@ -7,7 +7,7 @@
 
 > Recovery drill verification for PostgreSQL backups.
 
-<!-- docs/demo.gif goes here once recorded -->
+![RestoreLab demo](docs/demo.gif)
 
 RestoreLab answers one question:
 

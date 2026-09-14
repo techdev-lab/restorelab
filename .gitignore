@@ -37,3 +37,4 @@ temp/
 
 # Personal homelab test contracts (real paths/services -- never public)
 /homelab/
+demo/
