@@ -230,6 +230,18 @@ log "  PASS: corrupted archive rejected at inspect-archive"
 # =========================================================
 # Scenario 2: Wrong Restic password
 # =========================================================
+#
+# Note on expected stage:
+#
+# restic-metadata is intentionally best-effort: a failure there
+# is recorded as WARNING so the drill can continue on older
+# restic versions that lack size metadata. With a wrong password,
+# the first *fatal* failure therefore occurs at restic-restore.
+# The report should show:
+#
+#   restic-metadata  WARNING
+#   restic-restore   FAIL
+#   overall          FAIL
 log ""
 log "=== Scenario 2: wrong Restic password ==="
 SC2_CONTRACT="$E2E_DIR/contract-wrongpass.yaml"
@@ -243,9 +255,24 @@ RESTIC_PASSWORD_FILE="$WRONG_PASS_FILE" \
 SC2_RC=$?
 set -e
 [ "$SC2_RC" -ne 0 ] || fail "scenario 2: expected nonzero exit, got $SC2_RC"
-check_report "$SC2_REPORT" "restic-metadata" \
-  || fail "scenario 2: report did not fail at restic-metadata"
-log "  PASS: wrong password rejected at restic-metadata"
+check_report "$SC2_REPORT" "restic-restore" \
+  || fail "scenario 2: report did not fail at restic-restore"
+
+# Extra assertion: metadata step should be WARNING, not PASS/FAIL.
+python3 - "$SC2_REPORT" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    r = json.load(f)
+for s in r.get("stages", []):
+    if s["name"] == "restic-metadata":
+        if s["status"] != "WARNING":
+            print(f"restic-metadata status = {s['status']!r}, want 'WARNING'")
+            sys.exit(1)
+        sys.exit(0)
+print("restic-metadata stage missing")
+sys.exit(1)
+PY
+log "  PASS: wrong password -> restic-metadata WARNING, restic-restore FAIL"
 
 # =========================================================
 # Scenario 3: Missing snapshot path
