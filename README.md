@@ -73,6 +73,42 @@ Not supported in v0.1.0: Borg, PBS, Duplicati / MySQL, MariaDB, SQLite / Kuberne
 
 Anything not in the supported list is deliberately deferred to ROADMAP.md and will not enter v0.1.0.
 
+## SQL checks in the contract
+
+Each check runs a read-only query against the restored sandbox
+database and compares the result to an expectation. Exactly one
+expectation field per check:
+
+| Field          | Meaning                                              |
+|----------------|------------------------------------------------------|
+| `value`        | actual must equal the expected value (string compare) |
+| `greater_than` | actual integer must be strictly greater              |
+| `less_than`    | actual integer must be strictly less                 |
+| `min_length`   | returned text must be at least N characters long     |
+
+Optional `on_fail: warn` downgrades a failing check to a WARNING
+instead of a hard FAIL — useful for advisory sanity bounds (e.g.
+an approximate row count) that should not block an otherwise
+successful recovery verification.
+
+```yaml
+checks:
+  - name: asset_row_count
+    type: sql
+    query: "SELECT count(*) FROM asset"
+    expect: { greater_than: 100000 }
+
+  - name: orphaned_files_bound
+    type: sql
+    query: "SELECT count(*) FROM file WHERE asset_id IS NULL"
+    expect: { less_than: 10 }
+    on_fail: warn
+```
+
+The drill-wide `limits.timeout` bounds the whole restore +
+validation sequence; every stage and every SQL check records its
+duration in the JSON and HTML reports.
+
 ## Quick start
 
 Install directly (requires Go 1.22+):
