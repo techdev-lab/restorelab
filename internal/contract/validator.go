@@ -125,11 +125,27 @@ func validateCheck(c Check) error {
 	if strings.TrimSpace(c.Query) == "" {
 		return errors.New("check query is required")
 	}
-	if c.Expect.Value == nil && c.Expect.GreaterThan == nil {
-		return errors.New("check expect must define either value or greater_than")
+	expectFields := 0
+	for _, set := range []bool{
+		c.Expect.Value != nil,
+		c.Expect.GreaterThan != nil,
+		c.Expect.LessThan != nil,
+		c.Expect.MinLength != nil,
+	} {
+		if set {
+			expectFields++
+		}
 	}
-	if c.Expect.Value != nil && c.Expect.GreaterThan != nil {
-		return errors.New("check expect cannot define both value and greater_than")
+	if expectFields == 0 {
+		return errors.New("check expect must define at least one of: value, greater_than, less_than, min_length")
+	}
+	if expectFields > 1 {
+		return errors.New("check expect fields are mutually exclusive (define only one)")
+	}
+	switch c.OnFail {
+	case "", "fail", "warn":
+	default:
+		return fmt.Errorf("check on_fail must be \"fail\" or \"warn\", got %q", c.OnFail)
 	}
 	return nil
 }

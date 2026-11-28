@@ -11,7 +11,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -126,6 +125,20 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	rep = report.New(runID, c.Name, contractPath)
 	rep.ScopeNotes = report.DefaultScopeNotes()
 
+	// Drill-wide timeout: limits.timeout from the contract bounds
+	// the entire restore + validation sequence. The root context
+	// in main.go only guards against a runaway process; this is
+	// the operator-configured budget for one drill. A cancelled
+	// context surfaces as a failure on whichever stage was in
+	// progress, and the deferred cleanup still runs with a fresh
+	// background context.
+	drillCtx := ctx
+	if d, err := contract.ParseDuration(c.Limits.Timeout); err == nil && d > 0 {
+		var cancel context.CancelFunc
+		drillCtx, cancel = context.WithTimeout(ctx, d)
+		defer cancel()
+	}
+
 	// Extract image digest from the contract's image reference
 	// for the report (the validator already requires @sha256:).
 	if idx := strings.Index(c.Test.Image, "@"); idx >= 0 {
@@ -158,7 +171,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	// === Preflight ===
 	start := time.Now()
 	checker := preflight.New(c)
-	results := checker.RunAll(ctx)
+	results := checker.RunAll(drillCtx)
 	if preflight.HasFailures(results) {
 		rep.AddStage(report.Stage{
 			Name:       "preflight",
@@ -205,7 +218,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === Metadata (best effort) ===
 	start = time.Now()
-	if meta, err := provider.GetSnapshotMetadata(ctx, c.Source); err != nil {
+	if meta, err := provider.GetSnapshotMetadata(drillCtx, c.Source); err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "restic-metadata",
 			Status:     report.StatusWarning,
@@ -232,7 +245,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	// === Restic restore ===
 	start = time.Now()
 	restoreDir := filepath.Join(workDir, "artifact")
-	artifactPath, err := provider.RestoreArtifact(ctx, c.Source, restoreDir)
+	artifactPath, err := provider.RestoreArtifact(drillCtx, c.Source, restoreDir)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "restic-restore",
@@ -314,7 +327,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	// container built from the same pinned image, with no network,
 	// no volume, and a read-only bind mount of the artifact.
 	start = time.Now()
-	if err := sandbox.InspectArchive(ctx, r.CLI, sandbox.InspectConfig{
+	if err := sandbox.InspectArchive(drillCtx, r.CLI, sandbox.InspectConfig{
 		Image:        c.Test.Image,
 		RunID:        runID,
 		ArtifactPath: artifactPath,
@@ -360,7 +373,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === Network ===
 	start = time.Now()
-	netID, err := sandbox.CreateInternalNetwork(ctx, r.CLI, runID)
+	netID, err := sandbox.CreateInternalNetwork(drillCtx, r.CLI, runID)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "sandbox-network",
@@ -381,7 +394,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === Volume ===
 	start = time.Now()
-	volName, err := sandbox.CreatePGDataVolume(ctx, r.CLI, runID)
+	volName, err := sandbox.CreatePGDataVolume(drillCtx, r.CLI, runID)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "sandbox-volume",
@@ -415,7 +428,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 		Memory:       memory,
 		PidsLimit:    int64(c.Limits.Pids),
 	}
-	ctr, err := sandbox.CreatePostgresContainer(ctx, r.CLI, cfg)
+	ctr, err := sandbox.CreatePostgresContainer(drillCtx, r.CLI, cfg)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "sandbox-container",
@@ -436,7 +449,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === Start container ===
 	start = time.Now()
-	if err := sandbox.StartContainer(ctx, r.CLI, ctr); err != nil {
+	if err := sandbox.StartContainer(drillCtx, r.CLI, ctr); err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "sandbox-start",
 			Status:     report.StatusFail,
@@ -459,7 +472,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	// privileged mode, no-new-privileges, minimal capabilities,
 	// and resource limits set.
 	start = time.Now()
-	auditResults, err := sandbox.AuditContainer(ctx, r.CLI, ctr.ID, cfg.NetworkName)
+	auditResults, err := sandbox.AuditContainer(drillCtx, r.CLI, ctr.ID, cfg.NetworkName)
 	if err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "container-isolation",
@@ -493,7 +506,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === Readiness ===
 	start = time.Now()
-	if err := engine.WaitUntilReady(ctx, ctr, c.Test.Username, c.Test.Database); err != nil {
+	if err := engine.WaitUntilReady(drillCtx, ctr, c.Test.Username, c.Test.Database); err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "postgres-ready",
 			Status:     report.StatusFail,
@@ -511,7 +524,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// Query server_version for the report (best effort; failure is
 	// non-fatal, the report just leaves the field empty).
-	if res, err := postgres.ExecInContainer(ctx, r.CLI, ctr.ID,
+	if res, err := postgres.ExecInContainer(drillCtx, r.CLI, ctr.ID,
 		[]string{"psql", "-U", c.Test.Username, "-d", c.Test.Database,
 			"-tA", "-c", "SHOW server_version"},
 		10*time.Second); err == nil && res.ExitCode == 0 {
@@ -520,7 +533,7 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	// === pg_restore ===
 	start = time.Now()
-	if err := engine.Restore(ctx, ctr, ctr.ArtifactPathInContainer, c.Test); err != nil {
+	if err := engine.Restore(drillCtx, ctr, ctr.ArtifactPathInContainer, c.Test); err != nil {
 		rep.AddStage(report.Stage{
 			Name:       "pg-restore",
 			Status:     report.StatusFail,
@@ -539,19 +552,16 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	// === SQL checks ===
 	for _, chk := range c.Test.Checks {
 		start = time.Now()
-		res, _ := engine.RunCheck(ctx, ctr, chk, c.Test)
+		res, _ := engine.RunCheck(drillCtx, ctr, chk, c.Test)
 		rep.AddCheck(report.Check{
-			Name:     res.Name,
-			Status:   report.Status(res.Status),
-			Expected: res.Expected,
-			Actual:   res.Actual,
-			Error:    errString(res.Err),
+			Name:       res.Name,
+			Status:     report.Status(res.Status),
+			Expected:   res.Expected,
+			Actual:     res.Actual,
+			Error:      errString(res.Err),
+			DurationMS: time.Since(start).Milliseconds(),
 		})
-		_ = start
 	}
 
 	return rep
 }
-
-// ErrNotImplemented is a sentinel for future use.
-var ErrNotImplemented = errors.New("not implemented")

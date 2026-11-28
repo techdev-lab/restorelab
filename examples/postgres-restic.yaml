@@ -44,7 +44,6 @@ test:
         WHERE nspname NOT LIKE 'pg_%'
           AND nspname <> 'information_schema'
       expect:
-        type: integer
         greater_than: 0
 
 isolation:

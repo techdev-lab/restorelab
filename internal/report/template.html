@@ -165,6 +165,7 @@
           <th>Status</th>
           <th>Expected</th>
           <th>Actual</th>
+          <th>Duration</th>
           <th>Notes</th>
         </tr>
       </thead>
@@ -175,6 +176,7 @@
           <td class="status {{statusClass .Status}}">{{.Status}}</td>
           <td>{{or .Expected "-"}}</td>
           <td>{{or .Actual "-"}}</td>
+          <td>{{formatDuration .DurationMS}}</td>
           <td>{{if .Error}}<span class="error">{{.Error}}</span>{{end}}</td>
         </tr>
         {{end}}

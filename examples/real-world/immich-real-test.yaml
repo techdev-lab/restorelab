@@ -36,11 +36,11 @@ test:
         SELECT count(*) FROM pg_namespace
         WHERE nspname NOT LIKE 'pg_%'
           AND nspname <> 'information_schema'
-      expect: { type: integer, greater_than: 0 }
+      expect: { greater_than: 0 }
     - name: asset_row_count
       type: sql
       query: "SELECT count(*) FROM asset"
-      expect: { type: integer, greater_than: 100000 }
+      expect: { greater_than: 100000 }
 
 isolation:
   network: internal

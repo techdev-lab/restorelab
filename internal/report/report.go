@@ -11,8 +11,10 @@ import (
 	"time"
 )
 
-// CurrentVersion is the report schema version.
-const CurrentVersion = "1.0"
+// CurrentVersion is the report schema version. 1.1 adds
+// duration_ms to check results; all pre-existing fields are
+// unchanged, so older consumers can still parse new reports.
+const CurrentVersion = "1.1"
 
 // Status is the categorical outcome of a stage or check.
 type Status string
@@ -36,11 +38,12 @@ type Stage struct {
 
 // Check is one SQL validation result.
 type Check struct {
-	Name     string `json:"name"`
-	Status   Status `json:"status"`
-	Expected string `json:"expected,omitempty"`
-	Actual   string `json:"actual,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Name       string `json:"name"`
+	Status     Status `json:"status"`
+	Expected   string `json:"expected,omitempty"`
+	Actual     string `json:"actual,omitempty"`
+	Error      string `json:"error,omitempty"`
+	DurationMS int64  `json:"duration_ms"`
 }
 
 // Report is the complete outcome of a single recovery drill.
