@@ -565,4 +565,3 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 
 	return rep
 }
-
