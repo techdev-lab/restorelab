@@ -59,15 +59,31 @@ func runCheck(ctx context.Context, cli *client.Client, c *sandbox.Container, chk
 	result.Actual = actual
 
 	if chk.Expect.Value != nil {
-		return evaluateValue(result, chk.Expect.Value, actual), nil
+		return applyOnFail(evaluateValue(result, chk.Expect.Value, actual), chk), nil
 	}
 	if chk.Expect.GreaterThan != nil {
-		return evaluateGreaterThan(result, *chk.Expect.GreaterThan, actual), nil
+		return applyOnFail(evaluateGreaterThan(result, *chk.Expect.GreaterThan, actual), chk), nil
+	}
+	if chk.Expect.LessThan != nil {
+		return applyOnFail(evaluateLessThan(result, *chk.Expect.LessThan, actual), chk), nil
+	}
+	if chk.Expect.MinLength != nil {
+		return applyOnFail(evaluateMinLength(result, *chk.Expect.MinLength, actual), chk), nil
 	}
 
 	result.Status = "FAIL"
 	result.Err = fmt.Errorf("check has no expectation")
 	return result, nil
+}
+
+// applyOnFail downgrades a FAIL to WARNING when the contract marks
+// the check as advisory (on_fail: warn). The error message is kept
+// so the report still shows exactly what mismatched.
+func applyOnFail(r engines.CheckResult, chk contract.Check) engines.CheckResult {
+	if r.Status == "FAIL" && chk.OnFail == "warn" {
+		r.Status = "WARNING"
+	}
+	return r
 }
 
 // evaluateValue compares the actual result as a string against the
@@ -98,6 +114,43 @@ func evaluateGreaterThan(result engines.CheckResult, threshold int, actual strin
 	} else {
 		result.Status = "FAIL"
 		result.Err = fmt.Errorf("expected value > %d, got %d", threshold, n)
+	}
+	return result
+}
+
+// evaluateLessThan parses actual as an integer and compares.
+func evaluateLessThan(result engines.CheckResult, threshold int, actual string) engines.CheckResult {
+	result.Expected = fmt.Sprintf("< %d", threshold)
+	n, err := strconv.Atoi(actual)
+	if err != nil {
+		result.Status = "FAIL"
+		result.Err = fmt.Errorf("expected integer result, got %q", actual)
+		return result
+	}
+	if n < threshold {
+		result.Status = "PASS"
+	} else {
+		result.Status = "FAIL"
+		result.Err = fmt.Errorf("expected value < %d, got %d", threshold, n)
+	}
+	return result
+}
+
+// evaluateMinLength checks that the returned text is at least the
+// given number of characters long. Useful for verifying a column
+// actually contains non-trivial data (e.g. a JSON payload).
+func evaluateMinLength(result engines.CheckResult, minLen int, actual string) engines.CheckResult {
+	result.Expected = fmt.Sprintf("len >= %d", minLen)
+	if minLen < 0 {
+		result.Status = "FAIL"
+		result.Err = fmt.Errorf("min_length must not be negative, got %d", minLen)
+		return result
+	}
+	if len(actual) >= minLen {
+		result.Status = "PASS"
+	} else {
+		result.Status = "FAIL"
+		result.Err = fmt.Errorf("expected length >= %d, got %d", minLen, len(actual))
 	}
 	return result
 }

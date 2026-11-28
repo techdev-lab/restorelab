@@ -48,13 +48,19 @@ type Check struct {
 	Type   string      `yaml:"type"`
 	Query  string      `yaml:"query"`
 	Expect CheckExpect `yaml:"expect"`
+	// OnFail controls what happens when this check fails: "fail"
+	// (default) marks the drill FAIL, "warn" downgrades it to a
+	// WARNING only. Useful for advisory checks like row-count
+	// sanity bounds that should not block a recovery verification.
+	OnFail string `yaml:"on_fail,omitempty"`
 }
 
 // CheckExpect describes the expected outcome of a check.
 type CheckExpect struct {
-	Value       any    `yaml:"value,omitempty"`
-	Type        string `yaml:"type,omitempty"`
-	GreaterThan *int   `yaml:"greater_than,omitempty"`
+	Value       any  `yaml:"value,omitempty"`
+	GreaterThan *int `yaml:"greater_than,omitempty"`
+	LessThan    *int `yaml:"less_than,omitempty"`
+	MinLength   *int `yaml:"min_length,omitempty"`
 }
 
 // Isolation describes network and sandbox isolation requirements.

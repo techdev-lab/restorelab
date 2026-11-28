@@ -149,3 +149,57 @@ func TestValidate_CleanupAlwaysFalse(t *testing.T) {
 		t.Fatal("expected error for cleanup.always=false")
 	}
 }
+
+func TestValidate_CheckWithLessThan(t *testing.T) {
+c := validContract()
+c.Test.Checks[0].Expect.Value = nil
+lt := 100
+c.Test.Checks[0].Expect.LessThan = &lt
+if err := c.Validate(); err != nil {
+t.Fatalf("unexpected error: %v", err)
+}
+}
+
+func TestValidate_CheckWithMinLength(t *testing.T) {
+c := validContract()
+c.Test.Checks[0].Expect.Value = nil
+ml := 10
+c.Test.Checks[0].Expect.MinLength = &ml
+if err := c.Validate(); err != nil {
+t.Fatalf("unexpected error: %v", err)
+}
+}
+
+func TestValidate_CheckNoExpectation(t *testing.T) {
+c := validContract()
+c.Test.Checks[0].Expect = CheckExpect{}
+if err := c.Validate(); err == nil {
+t.Fatal("expected error for check with no expectation")
+}
+}
+
+func TestValidate_CheckThreeExpects(t *testing.T) {
+c := validContract()
+n := 5
+c.Test.Checks[0].Expect.GreaterThan = &n
+c.Test.Checks[0].Expect.LessThan = &n
+if err := c.Validate(); err == nil {
+t.Fatal("expected error for check with multiple expectations")
+}
+}
+
+func TestValidate_CheckOnFailWarn(t *testing.T) {
+c := validContract()
+c.Test.Checks[0].OnFail = "warn"
+if err := c.Validate(); err != nil {
+t.Fatalf("unexpected error: %v", err)
+}
+}
+
+func TestValidate_CheckOnFailInvalid(t *testing.T) {
+c := validContract()
+c.Test.Checks[0].OnFail = "ignore"
+if err := c.Validate(); err == nil {
+t.Fatal("expected error for invalid on_fail value")
+}
+}
