@@ -3,15 +3,16 @@
 #
 # Requires: docker, restic, go (all in PATH), Docker daemon running.
 #
-# This script verifies that three common failure modes produce
+# This script verifies that four failure modes produce
 # clear, early failures instead of silent PASS or misleading errors:
 #
 #   1. Corrupted archive        -> FAIL at inspect-archive
 #   2. Wrong Restic password    -> FAIL at restic-metadata
 #   3. Missing snapshot path    -> FAIL at restic-restore
+#   4. Check exceeds timeout    -> FAIL on the check
 #
 # Each scenario runs `restorelab run` and inspects the JSON report.
-# Exit code is 0 only if all three scenarios fail as expected.
+# Exit code is 0 only if all four scenarios fail as expected.
 
 set -euo pipefail
 
@@ -294,6 +295,36 @@ check_report "$SC3_REPORT" "restic-restore" \
 log "  PASS: missing path rejected at restic-restore"
 
 # =========================================================
+# Scenario 4: SQL check that exceeds the check timeout (30s)
+# =========================================================
+log ""
+log "=== Scenario 4: check timeout ==="
+# Scenario 1 left the corrupt dump as the latest snapshot.
+restic backup "$FIXTURES_DIR/good.dump" >/dev/null
+SC4_CONTRACT="$E2E_DIR/contract-timeout.yaml"
+write_contract "$SC4_CONTRACT" "$FIXTURES_DIR/good.dump" RESTIC_REPOSITORY RESTIC_PASSWORD_FILE
+sed -i 's/query: "SELECT 1"/query: "SELECT pg_sleep(40)"/' "$SC4_CONTRACT"
+
+SC4_REPORT="$E2E_DIR/report-timeout.json"
+set +e
+"$E2E_DIR/restorelab" run "$SC4_CONTRACT" --json="$SC4_REPORT" >/dev/null
+SC4_RC=$?
+set -e
+[ "$SC4_RC" -ne 0 ] || fail "scenario 4: expected nonzero exit, got $SC4_RC"
+python3 - "$SC4_REPORT" <<'PY' || fail "scenario 4: report did not fail the check"
+import json, sys
+with open(sys.argv[1]) as f:
+    r = json.load(f)
+checks = r.get("checks", [])
+ok = (r.get("overall") == "FAIL" and len(checks) == 1
+      and checks[0]["status"] == "FAIL" and "timed out" in checks[0].get("error", ""))
+if not ok:
+    print(f"overall = {r.get('overall')!r}, checks = {checks}")
+    sys.exit(1)
+PY
+log "  PASS: timed-out check reported as FAIL"
+
+# =========================================================
 # Summary
 # =========================================================
 log ""
@@ -303,4 +334,5 @@ log "=============================="
 echo "  1. corrupted archive -> inspect-archive FAIL"
 echo "  2. wrong password    -> restic-restore  FAIL (metadata WARNING)"
 echo "  3. missing path      -> restic-restore  FAIL"
+echo "  4. check timeout     -> check           FAIL"
 exit 0

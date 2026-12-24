@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/docker/docker/client"
 	"github.com/techdev-lab/restorelab/internal/contract"
 	"github.com/techdev-lab/restorelab/internal/engines"
 	"github.com/techdev-lab/restorelab/internal/sandbox"
@@ -16,23 +15,28 @@ import (
 // CheckTimeout bounds a single SQL check.
 const CheckTimeout = 30 * time.Second
 
+// execFunc runs a command in a container. It is the seam that lets
+// tests exercise runCheck without a Docker daemon.
+type execFunc func(ctx context.Context, containerID string, cmd []string, timeout time.Duration) (*ExecResult, error)
+
 // runCheck executes a single SQL check inside the container and
 // compares the result with the expectation in the contract.
 //
 // psql is invoked with -tA (tuples only, unaligned) so the output
 // is a single clean value that can be compared directly.
-func runCheck(ctx context.Context, cli *client.Client, c *sandbox.Container, chk contract.Check, opts contract.Test) (engines.CheckResult, error) {
+func runCheck(ctx context.Context, execInContainer execFunc, c *sandbox.Container, chk contract.Check, opts contract.Test) (engines.CheckResult, error) {
 	result := engines.CheckResult{
 		Name:   chk.Name,
 		Status: "NOT_RUN",
 	}
 
 	if c == nil || c.ID == "" {
+		result.Status = "FAIL"
 		result.Err = fmt.Errorf("container handle is empty")
 		return result, result.Err
 	}
 	if chk.Type != "sql" {
-		result.Status = "SKIPPED"
+		result.Status = "FAIL"
 		result.Err = fmt.Errorf("unsupported check type: %s", chk.Type)
 		return result, nil
 	}
@@ -43,8 +47,9 @@ func runCheck(ctx context.Context, cli *client.Client, c *sandbox.Container, chk
 	}
 
 	cmd := buildPSQLArgs(opts, chk.Query)
-	res, err := ExecInContainer(ctx, cli, c.ID, cmd, CheckTimeout)
+	res, err := execInContainer(ctx, c.ID, cmd, CheckTimeout)
 	if err != nil {
+		result.Status = "FAIL"
 		result.Err = fmt.Errorf("exec psql: %w", err)
 		return result, result.Err
 	}

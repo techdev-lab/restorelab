@@ -29,6 +29,7 @@ func TestComputeOverall_AllPass(t *testing.T) {
 	r := New("run", "c", "/p")
 	r.AddStage(Stage{Name: "s1", Status: StatusPass})
 	r.AddStage(Stage{Name: "s2", Status: StatusPass})
+	r.AddCheck(Check{Name: "c1", Status: StatusPass})
 	r.Finalize()
 	if r.Overall != StatusPass {
 		t.Errorf("overall = %q, want PASS", r.Overall)
@@ -39,6 +40,7 @@ func TestComputeOverall_WithWarning(t *testing.T) {
 	r := New("run", "c", "/p")
 	r.AddStage(Stage{Name: "s1", Status: StatusPass})
 	r.AddStage(Stage{Name: "s2", Status: StatusWarning})
+	r.AddCheck(Check{Name: "c1", Status: StatusPass})
 	r.Finalize()
 	if r.Overall != StatusWarning {
 		t.Errorf("overall = %q, want WARNING", r.Overall)
@@ -235,5 +237,25 @@ func TestFillNotRun_EmptyCanonical(t *testing.T) {
 
 	if len(r.Stages) != 1 {
 		t.Errorf("stages count = %d, want 1", len(r.Stages))
+	}
+}
+
+func TestComputeOverall_UnexecutedChecksFail(t *testing.T) {
+	cases := map[string][]Status{
+		"not run":            {StatusNotRun},
+		"not run among pass": {StatusPass, StatusNotRun},
+		"only skipped":       {StatusSkipped, StatusSkipped},
+		"zero checks":        nil,
+	}
+	for name, statuses := range cases {
+		r := New("run", "c", "/p")
+		r.AddStage(Stage{Name: "s1", Status: StatusPass})
+		for _, s := range statuses {
+			r.AddCheck(Check{Name: "c", Status: s})
+		}
+		r.Finalize()
+		if r.Overall != StatusFail {
+			t.Errorf("%s: overall = %q, want FAIL", name, r.Overall)
+		}
 	}
 }

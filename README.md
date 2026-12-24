@@ -17,7 +17,7 @@ Restic that restores a PostgreSQL archive inside a hardened,
 disposable Docker container, runs your SQL checks against it,
 and prints a report showing exactly what was and was not tested.
 
-## Scope of v0.1.0
+## Scope of v0.1.1
 
 Supported:
 - Restic repositories
@@ -25,14 +25,14 @@ Supported:
 - Docker Engine
 - CLI with JSON + HTML reports
 
-Not supported in v0.1.0:
+Not supported in v0.1.1:
 - Borg, PBS, Duplicati
 - MySQL, MariaDB, SQLite
 - Kubernetes, Podman
 - Web UI, scheduler, alerts
 
 Anything not in the supported list is deliberately deferred
-to ROADMAP.md and will not enter v0.1.0.
+to ROADMAP.md and will not enter v0.1.1.
 
 ## Why
 
@@ -44,9 +44,10 @@ applies that idea to Docker-based PostgreSQL backups.
 
 ## Prerequisites
 
-- Docker Engine 26.0.0+ (fixes CVE-2024-29018)
+- Docker Engine 26.0.0+, or a patched maintenance release: 25.0.5+
+  on 25.x, 23.0.11+ on 23.x (fixes CVE-2024-29018; 24.x is rejected)
 - Restic 0.14.0+ (0.17.0+ recommended for size metadata)
-- Go 1.22+ if building from source
+- Go 1.26+ if building from source
 - PostgreSQL image pinned by digest
 
 ## Real-world validation
@@ -57,7 +58,7 @@ issues with custom database images were found and fixed.
 
 ## Build
 
-  git clone https://github.com/YOUR-USERNAME/restorelab
+  git clone https://github.com/techdev-lab/restorelab
   cd restorelab
   go build -o restorelab ./cmd/restorelab
 
@@ -79,6 +80,20 @@ docs/BUILD_REQUIREMENTS.md.
     --html=report.html
 
 Open report.html in a browser to see every stage and check.
+
+## Contract limitations
+
+- These fields are accepted but have no effect:
+  `isolation.block_external_network` (the network is always
+  internal), `isolation.inspect_only`, `cleanup.remove_volumes`
+  and `cleanup.force_remove` (removal is always forced).
+- `test.checks[].expect.type` is accepted but has no effect (the
+  examples use it).
+- A cleanup failure is reported as a warning and does not change
+  the exit code.
+- A report write failure is printed to stderr and does not change
+  the exit code.
+- Unknown YAML keys are silently ignored, so check spelling.
 
 ## Security properties
 

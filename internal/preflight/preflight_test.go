@@ -177,3 +177,22 @@ func TestResultString_WithError(t *testing.T) {
 		t.Error("expected non-empty string")
 	}
 }
+
+func TestDockerVersionPatchesCVE202429018(t *testing.T) {
+	cases := []struct {
+		major, minor, patch int
+		want                bool
+	}{
+		{23, 0, 10, false},
+		{23, 0, 11, true},
+		{24, 0, 9, false},
+		{25, 0, 4, false},
+		{25, 0, 5, true},
+		{26, 0, 0, true},
+	}
+	for _, c := range cases {
+		if got := dockerVersionPatchesCVE202429018(c.major, c.minor, c.patch); got != c.want {
+			t.Errorf("%d.%d.%d: patched = %v, want %v", c.major, c.minor, c.patch, got, c.want)
+		}
+	}
+}
