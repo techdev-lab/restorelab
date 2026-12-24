@@ -1,99 +1,74 @@
 # RestoreLab
 
-![CI](https://github.com/techdev-lab/restorelab/actions/workflows/test.yml/badge.svg)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
-![Go Version](https://img.shields.io/badge/go-1.26+-00ADD8.svg)
+**Recovery drills for PostgreSQL backups stored in Restic.**
 
-> Recovery drill verification for PostgreSQL backups.
+[![CI](https://github.com/techdev-lab/restorelab/actions/workflows/test.yml/badge.svg)](https://github.com/techdev-lab/restorelab/actions/workflows/test.yml)
+[![Latest release](https://img.shields.io/github/v/release/techdev-lab/restorelab)](https://github.com/techdev-lab/restorelab/releases/latest)
+[![Go version](https://img.shields.io/github/go-mod/go-version/techdev-lab/restorelab)](go.mod)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![RestoreLab demo](docs/demo.gif)
+A successful backup job does not show that the dump can be restored.
+RestoreLab restores a PostgreSQL custom-format dump from a Restic
+repository into a disposable Docker container, runs the SQL checks
+you define, and writes a report of what was and was not tested.
+It verifies backups; it does not create them.
 
-RestoreLab answers one question:
+## Demo
 
-> Can I actually restore this archive right now, in isolation,
-> without touching production?
+![RestoreLab terminal demo](docs/demo.gif)
 
-It is not a backup tool. It is a verification layer on top of
-Restic that restores a PostgreSQL archive inside a hardened,
-disposable Docker container, runs your SQL checks against it,
-and prints a report showing exactly what was and was not tested.
+## Quick start
 
-## Why this exists
+**Requirements**
 
-A backup job reporting "success" only proves the job ran. It does not
-prove the archive is restorable, and it does not prove the database
-that comes out of it is structurally correct. The gap between "the
-backup script exited 0" and "I can actually recover this service" is
-where real incidents happen — and it usually only gets discovered
-during an actual outage, when it's too late to do anything but
-apologize.
+- Docker Engine 26.0.0 or later, 25.0.5+ on 25.x, or 23.0.11+ on 23.x
+  (fixes for CVE-2024-29018; 24.x is rejected)
+- Restic in `PATH` (0.17.0 or later for snapshot size metadata)
+- Go 1.26 or later to install or build
+  (see [build requirements](docs/BUILD_REQUIREMENTS.md))
+- A Restic snapshot that contains a `pg_dump -Fc` file
 
-RestoreLab closes that gap by giving you a way to prove restorability
-on a schedule, in an isolated sandbox, without ever touching your
-production database or host.
+**Install the latest release**
 
-## How it works
-
-```mermaid
-flowchart LR
-    A[("Restic\nrepository")] -->|restore snapshot| B["PostgreSQL\ncustom-format dump"]
-    B --> C
-
-    subgraph C["Hardened disposable Docker sandbox"]
-        direction LR
-        D["pg_restore"] --> E["SQL checks\n(your contract)"]
-    end
-
-    E --> F["JSON + HTML\nreport"]
-    C -.->|always, via defer| G["Cleanup\n(container + volumes removed)"]
-
-    style C fill:#0d1117,stroke:#58a6ff,color:#c9d1d9
-    style G fill:#161b22,stroke:#8b949e,color:#8b949e
+```bash
+go install github.com/techdev-lab/restorelab/cmd/restorelab@latest
 ```
 
-The sandbox has no published ports, no Docker socket mount, and never
-touches your production database. See [Security properties](#security-properties)
-for the full list of hardening measures.
+**Or build `main`** (includes unreleased features; the example contract is also in the v0.1.1 tag)
 
-## Why not just...
+```bash
+git clone https://github.com/techdev-lab/restorelab
+cd restorelab
+go build -o restorelab ./cmd/restorelab
+```
 
-| Approach | Archive exists | Archive not corrupted | Database actually restores | Runs isolated from production |
-|---|---|---|---|---|
-| Backup job reported success | Yes | No | No | — |
-| `restic check` | Yes | Yes | No | — |
-| `pg_restore --list` | Yes | Yes | No | — |
-| Manual restore drill by hand | Yes | Yes | Yes | Usually not (spare or prod-adjacent box) |
-| **RestoreLab** | Yes | Yes | Yes | Yes — hardened, disposable container |
+**Run a drill**
 
-## Scope of v0.1.1
+Edit [examples/postgres-restic.yaml](examples/postgres-restic.yaml):
+set `source.path` to the dump's path inside the snapshot, and
+`test.image` to an image that matches your PostgreSQL major version and
+extensions. The image must be pinned by digest and present locally;
+RestoreLab does not pull it.
 
-Supported: Restic repositories / PostgreSQL (custom-format dumps) / Docker Engine / CLI with JSON + HTML reports.
+```bash
+# the image named in the unedited example
+docker pull postgres:16@sha256:f1c3376c26f2609ab9f29f71f824103fe2fcd8ee0346485cb6122a4f93df6f94
 
-Not supported in v0.1.1: Borg, PBS, Duplicati / MySQL, MariaDB, SQLite / Kubernetes, Podman / Web UI, scheduler, alerts.
+export RESTIC_REPOSITORY=/path/to/restic-repo
+export RESTIC_PASSWORD_FILE=/path/to/password-file
+export TEST_DB_PASSWORD=a-throwaway-password   # never a production password
 
-Anything not in the supported list is deliberately deferred to ROADMAP.md and will not enter v0.1.1.
+# checks the contract and the environment; restores nothing
+./restorelab validate examples/postgres-restic.yaml
 
-## SQL checks in the contract
+./restorelab run examples/postgres-restic.yaml \
+  --json=report.json --html=report.html
+```
 
-`less_than`, `min_length`, `on_fail`, the drill-wide timeout and
-per-check durations are not in v0.1.1; build from source to use them.
+If you installed with `go install`, use `restorelab` instead of
+`./restorelab` and supply your own copy of the contract.
 
-Each check runs a read-only query against the restored sandbox
-database and compares the result to an expectation. Exactly one
-expectation field per check:
-
-| Field          | Meaning                                              |
-|----------------|------------------------------------------------------|
-| `value`        | actual must equal the expected value (string compare) |
-| `greater_than` | actual integer must be strictly greater              |
-| `less_than`    | actual integer must be strictly less                 |
-| `min_length`   | returned text must be at least N characters long     |
-
-Optional `on_fail: warn` downgrades a failing check to a WARNING
-instead of a hard FAIL — useful for advisory sanity bounds (e.g.
-an approximate row count) that should not block an otherwise
-successful recovery verification. It only applies to a check that ran
-and did not match: a check that could not be executed is always a FAIL.
+### SQL checks
 
 ```yaml
 checks:
@@ -102,6 +77,7 @@ checks:
     query: "SELECT count(*) FROM asset"
     expect: { greater_than: 100000 }
 
+  # less_than and on_fail: unreleased, main only
   - name: orphaned_files_bound
     type: sql
     query: "SELECT count(*) FROM file WHERE asset_id IS NULL"
@@ -109,110 +85,117 @@ checks:
     on_fail: warn
 ```
 
-The drill-wide `limits.timeout` bounds the whole restore +
-validation sequence; every stage and every SQL check records its
-duration in the JSON and HTML reports.
+This fragment goes under `test:` in a contract; table names and
+thresholds are placeholders. Each check runs your query with `psql` in
+the disposable sandbox. Define exactly one expectation per check:
 
-## Quick start
+| Field          | Passes when                                  | Availability          |
+|----------------|----------------------------------------------|-----------------------|
+| `value`        | the output equals the value, as text         | v0.1.1                |
+| `greater_than` | the integer output is strictly greater       | v0.1.1                |
+| `less_than`    | the integer output is strictly less          | unreleased, main only |
+| `min_length`   | the output is at least N bytes long          | unreleased, main only |
 
-Install directly (requires Go 1.26+):
+`on_fail: warn` (unreleased, main only) turns a mismatch into a
+WARNING. A check that could not be executed is still a FAIL.
 
-```bash
-go install github.com/techdev-lab/restorelab/cmd/restorelab@latest
+> **v0.1.1 ignores `on_fail` without any message**, so a check marked
+> `warn` fails the drill there. See the [changelog](CHANGELOG.md).
+
+### Exit codes
+
+| Code | Meaning                                                  |
+|------|----------------------------------------------------------|
+| `0`  | success (a drill result of PASS or WARNING)              |
+| `1`  | failure (invalid contract, failed drill, runtime error)  |
+| `2`  | usage error                                              |
+
+## How it works
+
+```mermaid
+flowchart TD
+    P["Preflight: Docker, Restic, variables, password file"] --> R[("Restic repository")]
+    R -->|restore the dump to a temporary directory| S["Check artifact size"]
+    S --> L["pg_restore --list in a container with no network"]
+    L --> N["Create internal network, volume and PostgreSQL container"]
+    N --> A["Start and audit container isolation"]
+    A --> D["pg_restore"]
+    D --> C["SQL checks"]
+    C --> X["Remove temporary files and Docker resources"]
+    X --> O["Summary, plus JSON / HTML reports if requested"]
 ```
 
-Or build from source:
+A failing stage stops the drill, the remaining stages are reported as
+`NOT_RUN`, and cleanup still runs.
 
-```bash
-git clone https://github.com/techdev-lab/restorelab
-cd restorelab
-go build -o restorelab ./cmd/restorelab
-```
+## Safety model
 
-On Debian/Ubuntu, the Docker SDK requires CGO. See docs/BUILD_REQUIREMENTS.md.
+The PostgreSQL container that receives your data has:
 
-Validate a contract:
+- all capabilities dropped, then `CHOWN`, `DAC_OVERRIDE`, `FOWNER`,
+  `SETGID` and `SETUID` added back
+- `no-new-privileges`, no privileged mode, a read-only root filesystem
+- one internal Docker network and no published ports
+- no Docker socket mount
+- the restored dump mounted read-only
+- memory, PID and shared memory limits from the contract
+- `limits.timeout` bounds the run; each SQL check is capped at 30 s.
 
-```bash
-export RESTIC_REPOSITORY=/path/to/restic-repo
-export RESTIC_PASSWORD_FILE=/path/to/password-file
-export TEST_DB_PASSWORD=your-sandbox-db-password
+RestoreLab inspects the running container and fails the drill if the
+audited settings do not match. Contracts name environment variables
+instead of holding secrets, and the drill does not connect to your
+production database.
 
-./restorelab validate examples/real-world/immich-real-test.yaml
-```
+Cleanup is deferred, so it runs after success, failure, `Ctrl+C` or
+`SIGTERM`. It cannot run if the process is killed or the host stops.
 
-Run a drill:
+This is not a guarantee against a hostile dump or a compromised Docker
+host. Read the threat model in [SECURITY.md](SECURITY.md).
 
-```bash
-./restorelab run examples/real-world/immich-real-test.yaml \
-  --json=report.json --html=report.html
-```
+## Honest limits
 
-## Prerequisites
+**Scope of the latest release, v0.1.1:** Restic, PostgreSQL
+custom-format dumps, Docker Engine, and a CLI with JSON and HTML
+reports. Features marked "unreleased, main only" above are not in it,
+and neither are per-check durations in reports.
 
-- Docker Engine 26.0.0+, or a patched maintenance release: 25.0.5+
-  on 25.x, 23.0.11+ on 23.x (fixes CVE-2024-29018; 24.x is rejected)
-- Restic 0.14.0+ (0.17.0+ recommended for size metadata)
-- Go 1.26+ if building from source
-- PostgreSQL image pinned by digest
+A passing drill does **not** show that:
 
-## Real-world validation
+- your application starts
+- production permissions are correct
+- a VM or Proxmox guest can be recovered
+- the dump works on a different PostgreSQL version
+- every row matches the source; only your checks are verified
 
-See docs/REAL-WORLD-VALIDATION.md for findings from running RestoreLab
-against production backup archives, including a case where it surfaced
-that a service's data directory contained no persistent database at
-all — a gap that would only have been discovered during an actual
-recovery attempt.
+Also note:
 
-## Contract limitations
-
-- These fields are accepted but have no effect:
-  `isolation.block_external_network` (the network is always
-  internal), `isolation.inspect_only`, `cleanup.remove_volumes`
-  and `cleanup.force_remove` (removal is always forced).
-- A cleanup failure is reported as a warning and does not change
-  the exit code.
-- A report write failure is printed to stderr and does not change
-  the exit code.
+- `isolation.block_external_network`, `isolation.inspect_only`,
+  `cleanup.remove_volumes` and `cleanup.force_remove` have no effect.
+  The network is always internal and removal is always forced.
 - Unknown YAML keys are silently ignored, so check spelling.
+- `limits.max_artifact_size` is checked after the dump has been
+  restored to the host's temporary directory. It does not protect that
+  disk from filling.
+- The resource limits apply to the PostgreSQL container, not to Restic
+  on the host or to the `pg_restore --list` container.
+- A cleanup failure is shown as a warning and does not change the exit
+  code. A report write failure is printed to stderr and does not change
+  it either.
+- Reports contain check results and local paths. Review them before
+  sharing.
 
-## Security properties
-
-- `cap_drop: ALL`
-- `no-new-privileges`
-- Read-only root filesystem
-- No published ports
-- No privileged mode
-- No Docker socket mount
-- Internal network only
-- Artifact bind-mounted read-only
-- Memory / PIDs / shm bounded
-- Cleanup via `defer`, guaranteed on success, failure, or interrupt
-
-See SECURITY.md for the full threat model.
-
-## Exit codes
-
-```
-0  success (overall PASS or WARNING)
-1  failure (contract invalid, drill failed, runtime error)
-2  usage error
-```
+Findings from earlier test runs are in
+[real-world validation](docs/REAL-WORLD-VALIDATION.md).
 
 ## Roadmap
 
-- v0.2.0: MariaDB support
-- v0.3.0: Borg provider
-- v0.4.0: Proxmox Backup Server
-- v1.0.0: Optional web UI, scheduling, alerts
+Planned work, without commitment, is in [ROADMAP.md](ROADMAP.md).
 
-See ROADMAP.md for details.
+## Contributing and license
 
-## Contributing
+See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the
+[MIT license](LICENSE).
 
-Issues and pull requests are welcome. See CONTRIBUTING.md for
-guidelines.
+## AI assistance
 
-## License
-
-MIT. See LICENSE.
+This project was built with the help of AI tools. The maintainer is responsible for the code and releases.
