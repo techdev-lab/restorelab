@@ -53,7 +53,7 @@ Certain Docker Engine versions could forward DNS requests from
 containers attached only to an internal network to an external
 resolver, creating a possible DNS exfiltration path.
 
-Fixed in: Moby 23.0.11, 25.0.4, 26.0.0.
+Fixed in: Moby 23.0.11, 25.0.5, 26.0.0.
 
 RestoreLab requires Docker Engine 26.0.0 or later, unless the
 operator is running a supported patched maintenance branch.

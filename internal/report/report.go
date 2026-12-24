@@ -108,7 +108,8 @@ func (r *Report) Finalize() {
 
 // computeOverall determines the overall status from all stages
 // and checks. A single FAIL dominates; otherwise a single WARNING
-// downgrades the result.
+// downgrades the result. It fails closed: a check that did not run,
+// or a report with no executed check, is a FAIL.
 func (r *Report) computeOverall() Status {
 	hasFail := false
 	hasWarn := false
@@ -121,16 +122,24 @@ func (r *Report) computeOverall() Status {
 			hasWarn = true
 		}
 	}
+	executed := 0
 	for _, c := range r.Checks {
 		switch c.Status {
+		case StatusPass:
+			executed++
 		case StatusFail:
+			executed++
 			hasFail = true
 		case StatusWarning:
+			executed++
 			hasWarn = true
+		default:
+			// NOT_RUN, SKIPPED or unknown: the check did not execute.
+			hasFail = true
 		}
 	}
 
-	if hasFail {
+	if hasFail || executed == 0 {
 		return StatusFail
 	}
 	if hasWarn {
@@ -161,7 +170,7 @@ func (r *Report) FillNotRun(canonical []string) {
 }
 
 // DefaultScopeNotes returns the standard scope limitations for
-// the v0.1.0 release. These strings are deliberately factual and
+// the v0.1.1 release. These strings are deliberately factual and
 // contain no unverified statistics.
 func DefaultScopeNotes() []string {
 	return []string{

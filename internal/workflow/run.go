@@ -21,6 +21,7 @@ import (
 	"github.com/docker/docker/client"
 
 	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/engines"
 	"github.com/techdev-lab/restorelab/internal/engines/postgres"
 	"github.com/techdev-lab/restorelab/internal/preflight"
 	"github.com/techdev-lab/restorelab/internal/providers/restic"
@@ -550,9 +551,24 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 	})
 
 	// === SQL checks ===
-	for _, chk := range c.Test.Checks {
-		start = time.Now()
-		res, _ := engine.RunCheck(drillCtx, ctr, chk, c.Test)
+	runChecks(drillCtx, engine, ctr, c.Test, rep)
+
+	return rep
+}
+
+// runChecks runs every check in the contract and records it. A
+// check that returns an error never executed, so it is a FAIL,
+// whatever its on_fail setting.
+func runChecks(ctx context.Context, engine engines.DatabaseEngine, ctr *sandbox.Container, test contract.Test, rep *report.Report) {
+	for _, chk := range test.Checks {
+		start := time.Now()
+		res, err := engine.RunCheck(ctx, ctr, chk, test)
+		if err != nil {
+			res.Status, res.Err = string(report.StatusFail), err
+			if rep.FailureReason == "" {
+				rep.FailureReason = "check " + chk.Name + ": " + err.Error()
+			}
+		}
 		rep.AddCheck(report.Check{
 			Name:       res.Name,
 			Status:     report.Status(res.Status),
@@ -562,6 +578,4 @@ func (r *Runner) Run(ctx context.Context, c *contract.Contract, contractPath str
 			DurationMS: time.Since(start).Milliseconds(),
 		})
 	}
-
-	return rep
 }

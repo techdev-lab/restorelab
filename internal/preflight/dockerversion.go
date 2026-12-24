@@ -12,7 +12,7 @@ import (
 // checkDockerVersion verifies the Docker Engine server version meets
 // one of the fixed points for CVE-2024-29018 (DNS exfiltration from
 // containers attached only to an internal network) that SECURITY.md
-// itself documents: "Fixed in: Moby 23.0.11, 25.0.4, 26.0.0."
+// itself documents: "Fixed in: Moby 23.0.11, 25.0.5, 26.0.0."
 // RestoreLab's network isolation guarantee depends on this fix, so
 // an unpatched daemon is a hard FAIL, not a warning.
 func (c *Checker) checkDockerVersion(ctx context.Context) Result {
@@ -65,7 +65,7 @@ func (c *Checker) checkDockerVersion(ctx context.Context) Result {
 		Status: StatusFail,
 		Message: fmt.Sprintf(
 			"Docker Engine %s predates the fix for CVE-2024-29018 (DNS exfiltration "+
-				"from internal-only networks; fixed in 23.0.11, 25.0.4, 26.0.0 per SECURITY.md). "+
+				"from internal-only networks; fixed in 23.0.11, 25.0.5, 26.0.0 per SECURITY.md). "+
 				"RestoreLab's network isolation guarantee depends on this fix — upgrade Docker Engine.",
 			v.Version,
 		),
@@ -82,7 +82,7 @@ func dockerVersionPatchesCVE202429018(major, minor, patch int) bool {
 		return true
 	}
 	if major == 25 {
-		return minor > 0 || patch >= 4
+		return minor > 0 || patch >= 5
 	}
 	if major == 23 {
 		return minor > 0 || patch >= 11

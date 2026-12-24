@@ -101,9 +101,9 @@ CREATE TABLE posts (
     title TEXT NOT NULL
 );
 INSERT INTO users (email) VALUES
-  ('alice@example.com'),
-  ('bob@example.com'),
-  ('carol@example.com');
+  ('user1'),
+  ('user2'),
+  ('user3');
 INSERT INTO posts (user_id, title) VALUES
   (1, 'First post'),
   (1, 'Second post'),

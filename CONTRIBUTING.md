@@ -28,14 +28,14 @@ for a new feature without prior discussion.
 
 Prerequisites:
 
-- Go 1.22 or newer
+- Go 1.26.0 or newer
 - Docker Engine 26.0.0 or newer
 - Restic 0.14.0 or newer (0.17.0+ recommended)
 - On Debian/Ubuntu: `sudo apt install -y build-essential libc6-dev`
 
 Build:
 
-  git clone https://github.com/YOUR-USERNAME/restorelab
+  git clone https://github.com/techdev-lab/restorelab.git
   cd restorelab
   go build -o restorelab ./cmd/restorelab
 
