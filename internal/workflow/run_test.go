@@ -1,9 +1,15 @@
 package workflow
 
 import (
+	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/techdev-lab/restorelab/internal/contract"
+	"github.com/techdev-lab/restorelab/internal/engines"
+	"github.com/techdev-lab/restorelab/internal/report"
+	"github.com/techdev-lab/restorelab/internal/sandbox"
 )
 
 func TestGenerateRunID_Unique(t *testing.T) {
@@ -112,5 +118,46 @@ func TestErrString_NonNil(t *testing.T) {
 	}
 	if got := errString(err); got == "" {
 		t.Error("errString returned empty for non-nil error")
+	}
+}
+
+// failingEngine returns an unexecuted check with an error. Only
+// RunCheck is implemented.
+type failingEngine struct{ engines.DatabaseEngine }
+
+func (failingEngine) RunCheck(_ context.Context, _ *sandbox.Container, chk contract.Check, _ contract.Test) (engines.CheckResult, error) {
+	err := errors.New("exec timed out")
+	return engines.CheckResult{Name: chk.Name, Status: "NOT_RUN", Err: err}, err
+}
+
+func TestRunChecks_ErrorIsRecorded(t *testing.T) {
+	rep := report.New("run", "c", "/p")
+	runChecks(context.Background(), failingEngine{}, nil,
+		contract.Test{Checks: []contract.Check{{Name: "slow"}}}, rep)
+	rep.Finalize()
+	if rep.Overall != report.StatusFail {
+		t.Errorf("overall = %s, want FAIL", rep.Overall)
+	}
+	if len(rep.Checks) != 1 || rep.Checks[0].Status != report.StatusFail || rep.Checks[0].Error == "" {
+		t.Errorf("checks = %+v, want one FAIL with an error", rep.Checks)
+	}
+	if !strings.Contains(rep.FailureReason, "slow") || !strings.Contains(rep.FailureReason, "exec timed out") {
+		t.Errorf("failure reason = %q", rep.FailureReason)
+	}
+}
+
+func TestRunChecks_UnexecutedFailsDespiteOnFailWarn(t *testing.T) {
+	n := 10
+	for name, expect := range map[string]contract.CheckExpect{
+		"less_than":  {LessThan: &n},
+		"min_length": {MinLength: &n},
+	} {
+		rep := report.New("run", "c", "/p")
+		runChecks(context.Background(), failingEngine{}, nil,
+			contract.Test{Checks: []contract.Check{{Name: name, Expect: expect, OnFail: "warn"}}}, rep)
+		rep.Finalize()
+		if rep.Overall != report.StatusFail || len(rep.Checks) != 1 || rep.Checks[0].Status != report.StatusFail {
+			t.Errorf("%s: overall = %s checks = %+v, want FAIL", name, rep.Overall, rep.Checks)
+		}
 	}
 }

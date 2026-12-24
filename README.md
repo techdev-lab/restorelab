@@ -65,15 +65,18 @@ for the full list of hardening measures.
 | Manual restore drill by hand | Yes | Yes | Yes | Usually not (spare or prod-adjacent box) |
 | **RestoreLab** | Yes | Yes | Yes | Yes — hardened, disposable container |
 
-## Scope of v0.1.0
+## Scope of v0.1.1
 
 Supported: Restic repositories / PostgreSQL (custom-format dumps) / Docker Engine / CLI with JSON + HTML reports.
 
-Not supported in v0.1.0: Borg, PBS, Duplicati / MySQL, MariaDB, SQLite / Kubernetes, Podman / Web UI, scheduler, alerts.
+Not supported in v0.1.1: Borg, PBS, Duplicati / MySQL, MariaDB, SQLite / Kubernetes, Podman / Web UI, scheduler, alerts.
 
-Anything not in the supported list is deliberately deferred to ROADMAP.md and will not enter v0.1.0.
+Anything not in the supported list is deliberately deferred to ROADMAP.md and will not enter v0.1.1.
 
 ## SQL checks in the contract
+
+`less_than`, `min_length`, `on_fail`, the drill-wide timeout and
+per-check durations are not in v0.1.1; build from source to use them.
 
 Each check runs a read-only query against the restored sandbox
 database and compares the result to an expectation. Exactly one
@@ -89,7 +92,8 @@ expectation field per check:
 Optional `on_fail: warn` downgrades a failing check to a WARNING
 instead of a hard FAIL — useful for advisory sanity bounds (e.g.
 an approximate row count) that should not block an otherwise
-successful recovery verification.
+successful recovery verification. It only applies to a check that ran
+and did not match: a check that could not be executed is always a FAIL.
 
 ```yaml
 checks:
@@ -111,7 +115,7 @@ duration in the JSON and HTML reports.
 
 ## Quick start
 
-Install directly (requires Go 1.22+):
+Install directly (requires Go 1.26+):
 
 ```bash
 go install github.com/techdev-lab/restorelab/cmd/restorelab@latest
@@ -146,9 +150,10 @@ Run a drill:
 
 ## Prerequisites
 
-- Docker Engine 26.0.0+ (fixes CVE-2024-29018)
+- Docker Engine 26.0.0+, or a patched maintenance release: 25.0.5+
+  on 25.x, 23.0.11+ on 23.x (fixes CVE-2024-29018; 24.x is rejected)
 - Restic 0.14.0+ (0.17.0+ recommended for size metadata)
-- Go 1.22+ if building from source
+- Go 1.26+ if building from source
 - PostgreSQL image pinned by digest
 
 ## Real-world validation
@@ -158,6 +163,18 @@ against production backup archives, including a case where it surfaced
 that a service's data directory contained no persistent database at
 all — a gap that would only have been discovered during an actual
 recovery attempt.
+
+## Contract limitations
+
+- These fields are accepted but have no effect:
+  `isolation.block_external_network` (the network is always
+  internal), `isolation.inspect_only`, `cleanup.remove_volumes`
+  and `cleanup.force_remove` (removal is always forced).
+- A cleanup failure is reported as a warning and does not change
+  the exit code.
+- A report write failure is printed to stderr and does not change
+  the exit code.
+- Unknown YAML keys are silently ignored, so check spelling.
 
 ## Security properties
 

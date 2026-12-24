@@ -16,6 +16,6 @@ RestoreLab uses the Docker SDK for Go, which requires CGO.
 
 ## Verify
 
-    go version                # >= 1.22
+    go version                # >= 1.26.0
     go env CGO_ENABLED        # must be 1
     ls /usr/include/pthread.h # Linux only

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/docker/docker/client"
 	"github.com/techdev-lab/restorelab/internal/contract"
@@ -45,7 +46,10 @@ func (e *Engine) Restore(ctx context.Context, c *sandbox.Container, artifactPath
 
 // RunCheck executes a single SQL validation check.
 func (e *Engine) RunCheck(ctx context.Context, c *sandbox.Container, chk contract.Check, opts contract.Test) (engines.CheckResult, error) {
-	return runCheck(ctx, e.CLI, c, chk, opts)
+	execCheck := func(ctx context.Context, id string, cmd []string, timeout time.Duration) (*ExecResult, error) {
+		return ExecInContainer(ctx, e.CLI, id, cmd, timeout)
+	}
+	return runCheck(ctx, execCheck, c, chk, opts)
 }
 
 // Compile-time assertion that Engine satisfies the interface.

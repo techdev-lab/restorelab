@@ -4,6 +4,8 @@ go 1.26.0
 
 toolchain go1.26.7
 
+retract v0.1.0 // false PASS: an unexecuted SQL check could report success
+
 require (
 	github.com/docker/docker v28.5.2+incompatible
 	gopkg.in/yaml.v3 v3.0.1
