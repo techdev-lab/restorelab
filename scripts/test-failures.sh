@@ -83,7 +83,7 @@ done
 
 docker exec -i "$DB_CONTAINER" psql -U "$TEST_DB_USER" -d "$TEST_DB_NAME" >/dev/null <<'SQL'
 CREATE TABLE users (id SERIAL PRIMARY KEY, email TEXT NOT NULL);
-INSERT INTO users (email) VALUES ('a@x.com'), ('b@x.com'), ('c@x.com');
+INSERT INTO users (email) VALUES ('user1'), ('user2'), ('user3');
 SQL
 
 docker exec "$DB_CONTAINER" \
